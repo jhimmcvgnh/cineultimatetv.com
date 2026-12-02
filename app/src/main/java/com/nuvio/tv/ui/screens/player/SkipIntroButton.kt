@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -41,8 +42,10 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
@@ -197,8 +200,18 @@ fun SkipIntroButton(
                     if (it.isFocused) onFocused?.invoke()
                 },
             colors = CardDefaults.colors(
-                containerColor = NuvioPrimitives.neutral875.copy(alpha = 0.85f),
+                containerColor = Color(0xE60C111D),
                 focusedContainerColor = NuvioTheme.colors.Secondary
+            ),
+            border = CardDefaults.border(
+                border = Border(
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                ),
+                focusedBorder = Border(
+                    border = BorderStroke(2.dp, Color.White.copy(alpha = 0.92f)),
+                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                )
             ),
             shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md))
         ) {
@@ -206,34 +219,43 @@ fun SkipIntroButton(
                 modifier = Modifier.width(IntrinsicSize.Max)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = NuvioTheme.spacing.md),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = NuvioTheme.spacing.md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
                         contentDescription = null,
                         tint = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Text(
                         text = getSkipLabel(lastType, targetsPostCredits),
                         color = if (isFocused) NuvioTheme.colors.OnSecondary else Color.White,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = NuvioTheme.spacing.sm)
                     )
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(NuvioTheme.spacing.xs)
-                        .clip(RoundedCornerShape(bottomStart = NuvioTheme.spacing.md, bottomEnd = NuvioTheme.spacing.md))
-                        .background(Color.White.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.15f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(bottomStart = NuvioTheme.radii.md, bottomEnd = NuvioTheme.radii.md))
+                        .background(Color.White.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.18f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress.value)
-                            .height(NuvioTheme.spacing.xs)
-                            .background(NuvioPrimitives.neutral875.copy(alpha = if (controlsVisible || autoHidden || dismissed) 0f else 0.85f))
+                            .height(3.dp)
+                            .background(
+                                if (controlsVisible || autoHidden || dismissed) {
+                                    Color.Transparent
+                                } else if (isFocused) {
+                                    Color.White.copy(alpha = 0.85f)
+                                } else {
+                                    NuvioTheme.colors.Secondary
+                                }
+                            )
                     )
                 }
             }
@@ -248,5 +270,6 @@ private fun getSkipLabel(type: String?, targetsPostCredits: Boolean): String = w
         stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_ending)
     "movie-credits" -> stringResource(if (targetsPostCredits) R.string.skip_to_post_credits else R.string.skip_movie_credits)
     "recap" -> stringResource(R.string.skip_recap)
+    "preview" -> stringResource(R.string.skip_preview)
     else -> stringResource(R.string.skip_generic)
 }

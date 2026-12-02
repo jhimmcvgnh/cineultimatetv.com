@@ -195,6 +195,7 @@ data class PlayerUiState(
     val showParentalGuide: Boolean = false,
     val parentalGuideHasShown: Boolean = false,
     // Skip intro
+    val skipIntervals: List<SkipInterval> = emptyList(),
     val activeSkipInterval: SkipInterval? = null,
     val activeSkipTargetsPostCredits: Boolean = false,
     val skipIntervalDismissed: Boolean = false,
@@ -377,6 +378,7 @@ sealed class PlayerEvent {
     data object OnHideDisplayModeInfo : PlayerEvent()
     data object OnDismissPauseOverlay : PlayerEvent()
     data object OnSkipIntro : PlayerEvent()
+    data object OnManualSkipIntro : PlayerEvent()
     data object OnDismissSkipIntro : PlayerEvent()
     data object OnPlayNextEpisode : PlayerEvent()
     data object OnDismissNextEpisodeCard : PlayerEvent()

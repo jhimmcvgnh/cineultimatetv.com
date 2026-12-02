@@ -1740,6 +1740,7 @@ internal fun PlayerRuntimeController.switchToEpisodeStream(
             showParentalGuide = false,
             parentalGuideHasShown = false,
 
+            skipIntervals = emptyList(),
             activeSkipInterval = null,
             skipIntervalDismissed = false,
             postPlayMode = null,
@@ -1862,6 +1863,7 @@ private fun PlayerRuntimeController.switchToEpisodeStreamCommon(
             showParentalGuide = false,
             parentalGuideHasShown = false,
 
+            skipIntervals = emptyList(),
             activeSkipInterval = null,
             skipIntervalDismissed = false,
             postPlayMode = null,

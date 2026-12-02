@@ -116,6 +116,14 @@ internal fun PlaybackSkipSegmentsSection(
         enabled = autoSkipEnabled,
         onUpdate = onUpdate
     )
+    AutoSkipToggle(
+        segment = AutoSkipSegmentType.PREVIEW,
+        title = stringResource(R.string.auto_skip_preview),
+        subtitle = stringResource(R.string.auto_skip_preview_sub),
+        settings = settings,
+        enabled = autoSkipEnabled,
+        onUpdate = onUpdate
+    )
 }
 
 @Composable

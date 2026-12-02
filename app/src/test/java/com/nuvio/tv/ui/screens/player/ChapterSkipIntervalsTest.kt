@@ -224,4 +224,33 @@ class ChapterSkipIntervalsTest {
         // (1440 - 1200) = 240s = exactly at MAX_DURATION limit
         assertEquals(durationMs / 1000.0, ending!!.endTime, 0.01)
     }
+
+    @Test
+    fun `Portuguese chapters produce recap, intro, outro, and preview intervals`() {
+        val chapters = chapters(
+            0L to "Recapitulação",
+            45_000L to "Abertura",
+            135_000L to "Episódio",
+            1_260_000L to "Créditos Finais",
+            1_350_000L to "Prévia do Próximo Episódio"
+        )
+        val intervals = ChapterSkipIntervals.fromChapters(chapters, durationMs)
+        assertEquals(0.0, intervals.find { it.type == "recap" }!!.startTime, 0.01)
+        assertEquals(45.0, intervals.find { it.type == "intro" }!!.startTime, 0.01)
+        assertEquals(1_260.0, intervals.find { it.type == "outro" }!!.startTime, 0.01)
+        assertEquals(1_350.0, intervals.find { it.type == "preview" }!!.startTime, 0.01)
+    }
+
+    @Test
+    fun `Portuguese post-credits chapter is excluded from skipping`() {
+        val chapters = chapters(
+            0L to "Filme",
+            5_520_000L to "Créditos",
+            5_700_000L to "Cena Pós-Créditos"
+        )
+        val movieDuration = 6_000_000L
+        val intervals = ChapterSkipIntervals.fromChapters(chapters, movieDuration)
+        assertTrue(intervals.none { it.startTime == 5_700.0 })
+        assertTrue(intervals.any { it.type == "outro" && it.startTime == 5_520.0 })
+    }
 }

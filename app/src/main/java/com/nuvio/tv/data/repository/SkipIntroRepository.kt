@@ -63,25 +63,49 @@ class SkipIntroRepository @Inject constructor(
 ) {
     private val cache = ConcurrentHashMap<String, List<SkipInterval>>()
     private val animeSkipShowIdCache = ConcurrentHashMap<String, String>()
-    private val introDbConfigured = BuildConfig.INTRODB_API_URL.isNotEmpty()
+    private val introDbConfigured = BuildConfig.INTRODB_API_URL.ifBlank { "https://api.introdb.app/" }.isNotBlank()
 
     suspend fun getMovieSkipIntervals(contentId: String?, videoId: String? = null): List<SkipInterval> {
         if (!introDbConfigured) return emptyList()
-        val ids = listOfNotNull(contentId, videoId).distinct()
-        val imdbId = ids.firstNotNullOfOrNull { id ->
-            id.substringBefore(':').takeIf { it.matches(Regex("tt[0-9]+")) }
-        } ?: ids.firstNotNullOfOrNull { id ->
-            val parts = id.split(':')
-            val value = parts.getOrNull(1) ?: return@firstNotNullOfOrNull null
-            when (parts[0]) {
-                "tmdb" -> value.toIntOrNull()?.let { tmdbService.tmdbToImdb(it, "movie") }
-                "mal", "kitsu" -> simklResolver.resolveIds(parts[0], value)?.imdb
-                else -> null
-            }
-        } ?: return emptyList()
+        val imdbId = resolveImdbId(listOfNotNull(contentId, videoId), mediaType = "movie") ?: return emptyList()
         val key = "movie:$imdbId"
         cache[key]?.let { return it }
         return fetchFromIntroDb(imdbId, isMovie = true).also { cache[key] = it }
+    }
+
+    /**
+     * Resolves skip intervals for a series/episode from any supported ID format
+     * (IMDB tt..., cached meta IMDB ID, TMDB tmdb:..., MAL, or Kitsu).
+     */
+    suspend fun getSeriesSkipIntervals(
+        contentId: String?,
+        videoId: String?,
+        metaImdbId: String?,
+        season: Int,
+        episode: Int
+    ): List<SkipInterval> {
+        val imdbId = resolveImdbId(
+            candidateIds = listOfNotNull(videoId, contentId, metaImdbId),
+            mediaType = "series"
+        ) ?: return emptyList()
+        return getSkipIntervals(imdbId, season, episode)
+    }
+
+    private suspend fun resolveImdbId(candidateIds: List<String>, mediaType: String): String? {
+        val ids = candidateIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        ids.firstNotNullOfOrNull { id ->
+            id.substringBefore(':').takeIf { it.matches(Regex("tt[0-9]+")) }
+        }?.let { return it }
+
+        return ids.firstNotNullOfOrNull { id ->
+            val parts = id.split(':')
+            val value = parts.getOrNull(1) ?: return@firstNotNullOfOrNull null
+            when (parts[0].lowercase()) {
+                "tmdb" -> value.toIntOrNull()?.let { tmdbService.tmdbToImdb(it, mediaType) }
+                "mal", "kitsu" -> simklResolver.resolveIds(parts[0].lowercase(), value)?.imdb
+                else -> null
+            }
+        }
     }
 
     /**
@@ -374,5 +398,6 @@ internal fun segmentCategory(type: String): String? = when (type.lowercase()) {
     "intro", "op", "mixed-op" -> "opening"
     "outro", "ed", "mixed-ed", "credits", "ending" -> "ending"
     "recap" -> "recap"
+    "preview" -> "preview"
     else -> null
 }

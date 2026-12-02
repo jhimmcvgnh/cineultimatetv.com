@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.theme.accentBrush
+import com.nuvio.tv.data.repository.SkipInterval
+import com.nuvio.tv.data.repository.segmentCategory
 
 import android.util.Log
 import android.view.KeyEvent
@@ -67,6 +69,7 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -1612,6 +1615,7 @@ fun PlayerScreen(
                 },
                 onPlayPause = { viewModel.onEvent(PlayerEvent.OnPlayPause) },
                 onPlayNextEpisode = { viewModel.onEvent(PlayerEvent.OnPlayNextEpisode) },
+                onManualSkipIntro = { viewModel.onEvent(PlayerEvent.OnManualSkipIntro) },
                 onSeekForward = { viewModel.onEvent(PlayerEvent.OnSeekForward) },
                 onSeekBackward = { viewModel.onEvent(PlayerEvent.OnSeekBackward) },
                 onSeekTo = { viewModel.onEvent(PlayerEvent.OnSeekTo(it)) },
@@ -1801,7 +1805,11 @@ fun PlayerScreen(
                 .reportSubtitleClearance(subtitleClearanceGapPx) { seekClearancePx = it }
                 .then(playerControlsDim)
         ) {
-            SeekOverlayHost(viewModel = viewModel, chapters = uiState.chapters)
+            SeekOverlayHost(
+                viewModel = viewModel,
+                chapters = uiState.chapters,
+                skipIntervals = uiState.skipIntervals
+            )
         }
 
         // Chapters side panel (slides in from right, over a scrim)
@@ -2764,6 +2772,7 @@ private fun PlayerControlsOverlay(
     progressBarUpFocusRequester: FocusRequester? = null,
     onPlayPause: () -> Unit,
     onPlayNextEpisode: () -> Unit,
+    onManualSkipIntro: () -> Unit,
     onSeekForward: () -> Unit,
     onSeekBackward: () -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -2958,6 +2967,7 @@ private fun PlayerControlsOverlay(
                         PlayerControlsProgressBarHost(
                             viewModel = viewModel,
                             chapters = uiState.chapters,
+                            skipIntervals = uiState.skipIntervals,
                             focusRequester = progressBarFocusRequester,
                             upFocusRequester = progressBarUpFocusRequester,
                             downFocusRequester = playPauseFocusRequester,
@@ -3098,6 +3108,16 @@ private fun PlayerControlsOverlay(
                             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (!isLivePlayback) {
+                                ControlButton(
+                                    icon = Icons.Default.FastForward,
+                                    contentDescription = stringResource(R.string.cd_manual_skip_intro),
+                                    onClick = onManualSkipIntro,
+                                    upFocusRequester = progressUpTarget,
+                                    onDownKey = onHideControls,
+                                    onFocused = onResetHideTimer
+                                )
+                            }
                             ControlButton(
                                 icon = Icons.Default.Speed,
                                 contentDescription = stringResource(R.string.cd_playback_speed),
@@ -3207,6 +3227,7 @@ private fun PlayerControlsOverlay(
 private fun PlayerControlsProgressBarHost(
     viewModel: PlayerViewModel,
     chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval> = emptyList(),
     focusRequester: FocusRequester,
     upFocusRequester: FocusRequester? = null,
     downFocusRequester: FocusRequester? = null,
@@ -3219,6 +3240,7 @@ private fun PlayerControlsProgressBarHost(
     ChapterTitle(chapters = chapters, positionMs = playbackTimeline.currentPosition)
     ProgressBar(
         chapters = chapters,
+        skipIntervals = skipIntervals,
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         onSeekPreview = { delta ->
@@ -3389,7 +3411,9 @@ private fun ProgressBar(
     /** Position (ms) up to which content is buffered. Pass 0 to skip the overlay. */
     bufferedPosition: Long = 0L,
     /** Each chapter after the first gets a mark where it starts. */
-    chapters: List<PlayerChapter> = emptyList()
+    chapters: List<PlayerChapter> = emptyList(),
+    /** Detected skip intervals (intro, recap, credits, preview) highlighted on the bar. */
+    skipIntervals: List<SkipInterval> = emptyList()
 ) {
     val accentBrush = NuvioTheme.palette.accentBrush()
     val seekBarLabel = stringResource(R.string.cd_seek_bar)
@@ -3537,8 +3561,34 @@ private fun ProgressBar(
                     bufferedColor = NuvioTheme.colors.Secondary,
                     playedBrush = accentBrush
                 )
-                // Chapter marks, drawn over the fill.
+                // Skip interval highlights and chapter marks, drawn over the fill.
                 .drawBehind {
+                    if (skipIntervals.isNotEmpty() && duration > 0L) {
+                        val durationSec = duration / 1000.0
+                        skipIntervals.forEach { interval ->
+                            if (interval.type == "post-credits") return@forEach
+                            val startFrac = (interval.startTime / durationSec).toFloat().coerceIn(0f, 1f)
+                            val rawEnd = if (interval.endTime == Double.MAX_VALUE) durationSec else interval.endTime
+                            val endFrac = (rawEnd / durationSec).toFloat().coerceIn(startFrac, 1f)
+                            val segWidth = (size.width * (endFrac - startFrac)).coerceAtLeast(3.dp.toPx())
+                            if (endFrac <= startFrac) return@forEach
+                            val segColor = when {
+                                interval.type.equals("movie-credits", ignoreCase = true) -> Color(0xCCA78BFA)
+                                else -> when (segmentCategory(interval.type)) {
+                                    "opening" -> Color(0xD960A5FA)
+                                    "recap" -> Color(0xD9FBBF24)
+                                    "ending" -> Color(0xCCA78BFA)
+                                    "preview" -> Color(0xCC34D399)
+                                    else -> Color(0xB393C5FD)
+                                }
+                            }
+                            drawRect(
+                                color = segColor,
+                                topLeft = Offset(size.width * startFrac, 0f),
+                                size = Size(segWidth.coerceAtMost(size.width - size.width * startFrac), size.height)
+                            )
+                        }
+                    }
                     if (chapters.isNotEmpty() && duration > 0) {
                         val markWidth = 2.dp.toPx()
                         chapters.forEach { chapter ->
@@ -3576,7 +3626,8 @@ private fun SeekOverlay(
     currentPosition: Long,
     duration: Long,
     bufferedPosition: Long = 0L,
-    chapters: List<PlayerChapter> = emptyList()
+    chapters: List<PlayerChapter> = emptyList(),
+    skipIntervals: List<SkipInterval> = emptyList()
 ) {
     Column(
         modifier = Modifier
@@ -3591,7 +3642,8 @@ private fun SeekOverlay(
                 onSeekPreview = {},
                 onSeekCommit = {},
                 bufferedPosition = bufferedPosition,
-                chapters = chapters
+                chapters = chapters,
+                skipIntervals = skipIntervals
             )
 
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.md))
@@ -3612,14 +3664,19 @@ private fun SeekOverlay(
 }
 
 @Composable
-private fun SeekOverlayHost(viewModel: PlayerViewModel, chapters: List<PlayerChapter>) {
+private fun SeekOverlayHost(
+    viewModel: PlayerViewModel,
+    chapters: List<PlayerChapter>,
+    skipIntervals: List<SkipInterval> = emptyList()
+) {
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
 
     SeekOverlay(
         currentPosition = playbackTimeline.currentPosition,
         duration = playbackTimeline.duration,
         bufferedPosition = playbackTimeline.bufferedPosition,
-        chapters = chapters
+        chapters = chapters,
+        skipIntervals = skipIntervals
     )
 }
 

@@ -499,11 +499,15 @@ class ExternalPlaybackTracker @Inject constructor(
                     skipIntroRepository.getSkipIntervalsForKitsu(kitsuId, ep, imdbId = imdb, imdbSeason = metadata.season, imdbEpisode = metadata.episode)
                 }
                 else -> {
-                    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
-                        ?: return@withTimeoutOrNull null
                     val s = metadata.season ?: return@withTimeoutOrNull null
                     val e = metadata.episode ?: return@withTimeoutOrNull null
-                    skipIntroRepository.getSkipIntervals(imdbId, s, e)
+                    skipIntroRepository.getSeriesSkipIntervals(
+                        contentId = metadata.contentId,
+                        videoId = effectiveId,
+                        metaImdbId = null,
+                        season = s,
+                        episode = e
+                    )
                 }
             }
         }

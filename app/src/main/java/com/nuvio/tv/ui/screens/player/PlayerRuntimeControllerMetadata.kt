@@ -69,6 +69,9 @@ internal fun PlayerRuntimeController.applyMetaDetails(meta: Meta) {
     val description = resolveDescription(meta)
 
     recomputeNextEpisode(resetVisibility = false)
+    if (skipIntroEnabled && apiSkipIntervals.isEmpty()) {
+        fetchSkipIntervals(contentId, currentSeason, currentEpisode)
+    }
     _uiState.update { state ->
         state.copy(
             description = description ?: state.description,

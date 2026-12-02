@@ -500,14 +500,20 @@ internal fun PlayerRuntimeController.observeSubtitleSettings() {
             }
 
             if (!skipIntroEnabled) {
-                if (skipIntervals.isNotEmpty() || _uiState.value.activeSkipInterval != null) {
+                if (skipIntervals.isNotEmpty() || _uiState.value.activeSkipInterval != null || _uiState.value.skipIntervals.isNotEmpty()) {
                     skipIntervals = emptyList()
                     apiSkipIntervals = emptyList()
                     chapterSkipIntervals = emptyList()
                     skipChaptersComputedForDuration = 0L
                     skipIntroFetchedKey = null
                     autoSkippedIntervalKeys.clear()
-                    _uiState.update { it.copy(activeSkipInterval = null, skipIntervalDismissed = true) }
+                    _uiState.update {
+                        it.copy(
+                            skipIntervals = emptyList(),
+                            activeSkipInterval = null,
+                            skipIntervalDismissed = true
+                        )
+                    }
                 }
             } else {
                 if (!wasEnabled || skipIntroFetchedKey == null) {
@@ -688,16 +694,29 @@ internal fun PlayerRuntimeController.fetchSkipIntervals(id: String?, season: Int
         return
     }
 
-    val imdbId = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") } ?: return
     if (season == null || episode == null) return
 
-    val key = "$imdbId:$season:$episode"
+    val resolvedDirectImdb = effectiveId.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
+        ?: id.split(":").firstOrNull()?.takeIf { it.startsWith("tt") }
+        ?: metaImdbId
+
+    val key = "${resolvedDirectImdb ?: effectiveId}:$season:$episode"
     if (skipIntroFetchedKey == key) return
     skipIntroFetchedKey = key
 
     scope.launch {
         val api = withTimeoutOrNull(15_000L) {
-            skipIntroRepository.getSkipIntervals(imdbId, season, episode)
+            if (resolvedDirectImdb != null) {
+                skipIntroRepository.getSkipIntervals(resolvedDirectImdb, season, episode)
+            } else {
+                skipIntroRepository.getSeriesSkipIntervals(
+                    contentId = id,
+                    videoId = effectiveId,
+                    metaImdbId = metaImdbId,
+                    season = season,
+                    episode = episode
+                )
+            }
         } ?: emptyList()
         setApiSkipIntervals(api)
     }
@@ -713,8 +732,9 @@ private fun PlayerRuntimeController.setApiSkipIntervals(api: List<SkipInterval>)
 internal fun PlayerRuntimeController.recomputeMergedSkipIntervals() {
     val isMovie = contentType.equals("movie", ignoreCase = true)
     val merged = mergeSkipIntervals(apiSkipIntervals, chapterSkipIntervals, isMovie = isMovie)
-    if (merged == skipIntervals) return
+    if (merged == skipIntervals && merged == _uiState.value.skipIntervals) return
     skipIntervals = merged
+    _uiState.update { it.copy(skipIntervals = merged) }
 }
 
 internal fun PlayerRuntimeController.tryApplyPendingResumeProgress(player: Player) {

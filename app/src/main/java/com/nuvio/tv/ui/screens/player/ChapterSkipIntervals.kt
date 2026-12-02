@@ -24,14 +24,37 @@ internal object ChapterSkipIntervals {
     private const val MAX_DURATION_SEC = 240.0 // 4 minutes max for OP/ED/recap
 
     // Strict: title must be essentially the label, optionally followed by a number.
-    // e.g. "OP", "OP 2", "Opening", "Opening Credits", but NOT "The Opening Scene".
-    private val OPENING_PATTERN = Regex("^\\s*(op(ening)?)(\\s*(credits|theme))?\\s*\\d*\\s*$", RegexOption.IGNORE_CASE)
-    private val ENDING_PATTERN = Regex("^\\s*(ed|ending)(\\s*(credits|theme))?\\s*\\d*\\s*$", RegexOption.IGNORE_CASE)
-    private val CREDITS_PATTERN = Regex("^\\s*(end|closing)?\\s*credits\\s*$", RegexOption.IGNORE_CASE)
-    private val RECAP_PATTERN = Regex("^\\s*(recap|previously(\\s+on.*)?)\\s*$", RegexOption.IGNORE_CASE)
-    private val INTRO_PATTERN = Regex("^\\s*intro\\s*$", RegexOption.IGNORE_CASE)
+    // Supports English, Portuguese (PT-BR), and Spanish chapter naming conventions
+    // while avoiding false positives on scene names like "The Opening" or "Alternate Ending".
+    private val OPENING_PATTERN = Regex(
+        "^\\s*(op(ening)?(\\s*(credits|theme|sequence))?|abertura|tema\\s+de\\s+abertura|cr[eé]ditos\\s+iniciais|title\\s+sequence|main\\s+titles?|apertura)(\\s*\\d+)?\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val ENDING_PATTERN = Regex(
+        "^\\s*(ed|ending(\\s*(credits|theme))?|outro|encerramento|tema\\s+de\\s+encerramento|cr[eé]ditos\\s+(finais|de\\s+encerramento))(\\s*\\d+)?\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val CREDITS_PATTERN = Regex(
+        "^\\s*(end|closing)?\\s*cr[eé]dit(s|os)\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val RECAP_PATTERN = Regex(
+        "^\\s*(recap|previously(\\s+on.*)?|recapitula[cç][aã]o|resumo(\\s+(anterior|do\\s+epis[oó]dio\\s+anterior))?|anteriormente(\\s+(em|en).*)?|no(s)?\\s+epis[oó]dio(s)?\\s+anterior(es)?.*|resumen)\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val INTRO_PATTERN = Regex(
+        "^\\s*(intro|introdu[cç][aã]o|introducci[oó]n|vinheta)(\\s*\\d+)?\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+    private val PREVIEW_PATTERN = Regex(
+        "^\\s*(preview|pr[eé]via(\\s+do\\s+pr[oó]ximo\\s+epis[oó]dio)?|next\\s+episode\\s+preview|cenas\\s+do\\s+pr[oó]ximo\\s+epis[oó]dio|avance)\\s*$",
+        RegexOption.IGNORE_CASE
+    )
 
-    private val POST_CREDITS_PATTERN = Regex("(post|mid|after)[\\s-]credits", RegexOption.IGNORE_CASE)
+    private val POST_CREDITS_PATTERN = Regex(
+        "(post|mid|after|p[oó]s)[\\s-]cr[eé]dit(s|os)|meio\\s+dos\\s+cr[eé]ditos|cena\\s+p[oó]s[\\s-]cr[eé]ditos",
+        RegexOption.IGNORE_CASE
+    )
 
     fun fromChapters(
         chapters: List<PlayerChapter>,
@@ -91,6 +114,7 @@ internal object ChapterSkipIntervals {
         if (CREDITS_PATTERN.matches(title)) return ChapterType.ENDING
         if (RECAP_PATTERN.matches(title)) return ChapterType.RECAP
         if (INTRO_PATTERN.matches(title)) return ChapterType.INTRO
+        if (PREVIEW_PATTERN.matches(title)) return ChapterType.PREVIEW
         return null
     }
 
@@ -99,6 +123,7 @@ internal object ChapterSkipIntervals {
         ENDING("outro"),
         RECAP("recap"),
         INTRO("intro"),
+        PREVIEW("preview"),
         POST_CREDITS("post-credits"),
     }
 

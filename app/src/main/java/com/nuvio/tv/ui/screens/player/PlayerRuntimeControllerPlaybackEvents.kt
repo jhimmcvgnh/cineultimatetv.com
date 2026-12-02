@@ -204,6 +204,29 @@ internal fun PlayerRuntimeController.skipActiveInterval(): Boolean {
     return skipInterval(_uiState.value.activeSkipInterval ?: return false)
 }
 
+internal fun PlayerRuntimeController.manualSkipIntro(): Boolean {
+    if (_playbackTimeline.value.isLive) return false
+    _uiState.value.activeSkipInterval?.let { active ->
+        return skipInterval(active)
+    }
+    val currentPos = currentPlaybackPositionMs() ?: _playbackTimeline.value.currentPosition
+    val duration = currentPlaybackDurationMs().takeIf { it > 0L } ?: _playbackTimeline.value.duration
+    val requested = (currentPos + 85_000L).let { target ->
+        if (duration > 0L) target.coerceAtMost(duration) else target
+    }
+    val target = if (isPartyControlLocked) ownSeekTarget(requested) ?: return false else requested
+    seekPlaybackTo(target, SeekParameters.NEXT_SYNC)
+    updatePlaybackTimeline(currentPosition = target)
+    scheduleProgressSyncAfterSeek()
+    publishPartyPlayback(positionMs = target)
+    if (_uiState.value.showControls) {
+        showControlsTemporarily()
+    } else {
+        showSeekOverlayTemporarily()
+    }
+    return true
+}
+
 internal fun PlayerRuntimeController.skipInterval(interval: SkipInterval): Boolean {
     if (interval.type == "post-credits") return false
     val duration = currentPlaybackDurationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -2006,6 +2029,9 @@ fun PlayerRuntimeController.onEvent(
         }
         PlayerEvent.OnSkipIntro -> {
             skipActiveInterval()
+        }
+        PlayerEvent.OnManualSkipIntro -> {
+            manualSkipIntro()
         }
         PlayerEvent.OnDismissSkipIntro -> {
             _uiState.update { it.copy(skipIntervalDismissed = true) }

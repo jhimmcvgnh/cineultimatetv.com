@@ -765,6 +765,8 @@
     <string name="auto_skip_outro_sub">Skip outros and anime endings automatically.</string>
     <string name="auto_skip_movie_credits">End Credits</string>
     <string name="auto_skip_movie_credits_sub">Skip movie credits automatically, keeping post-credits scenes.</string>
+    <string name="auto_skip_preview">Preview</string>
+    <string name="auto_skip_preview_sub">Skip next episode previews automatically.</string>
     <string name="skip_movie_credits">Skip Credits</string>
     <string name="skip_to_post_credits">Skip to Post-Credits</string>
     <string name="playback_auto_frame_rate">Auto Frame Rate &amp; Resolution</string>
@@ -2056,6 +2058,8 @@
     <string name="skip_intro">Skip Intro</string>
     <string name="skip_ending">Skip Ending</string>
     <string name="skip_recap">Skip Recap</string>
+    <string name="skip_preview">Skip Preview</string>
+    <string name="cd_manual_skip_intro">Skip Intro (+85s)</string>
     <string name="skip_generic">Skip</string>
     <string name="display_mode_refresh">Refresh</string>
     <string name="display_mode_resolution">Resolution</string>
