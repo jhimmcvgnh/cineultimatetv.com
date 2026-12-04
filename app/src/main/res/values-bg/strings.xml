@@ -408,7 +408,7 @@
     
     <string name="about_title">Относно</string>
     <string name="about_subtitle">Информация за приложението, актуализации и правни връзки</string>
-    <string name="about_made_with_love">Направено с ❤️ от Tapframe и приятели</string>
+    <string name="about_made_with_love">Направено с ❤️ от jimdev</string>
     <string name="about_version">Версия %1$s</string>
     <string name="about_update_banner_title">Банер за автоматична актуализация</string>
     <string name="about_update_banner_subtitle">Показване на банер, когато е налична нова версия</string>
@@ -427,21 +427,21 @@
     <string name="update_channel_beta_description">Ранни актуализации, които може да съдържат грешки, да нарушават функции или да се държат неочаквано.</string>
     <string name="about_privacy_policy">Политика за поверителност</string>
     <string name="about_privacy_policy_subtitle">Вижте нашата политика за поверителност</string>
-    <string name="support_nuvio_name">Поддръжка на Nuvio</string>
-    <string name="about_supporters_contributors">Подкрепете Nuvio</string>
+    <string name="support_nuvio_name">Поддръжка на Cine Ultimate</string>
+    <string name="about_supporters_contributors">Подкрепете Cine Ultimate</string>
     <string name="about_supporters_contributors_subtitle">Подкрепете проекта и вижте заслугите на общността</string>
     <string name="about_licenses_attributions">Лицензи и посочване на авторството</string>
     <string name="about_licenses_attributions_subtitle">Източници на данни, благодарности и лицензи за Android</string>
     <string name="licenses_attributions_title">Лицензи и посочване на авторството</string>
-    <string name="licenses_attributions_subtitle">Доставчици на данни, кредити за услуги и лицензи за възпроизвеждане на Android, използвани от Nuvio TV.</string>
+    <string name="licenses_attributions_subtitle">Доставчици на данни, кредити за услуги и лицензи за възпроизвеждане на Android, използвани от Cine Ultimate TV.</string>
     <string name="licenses_attributions_section_app">ЛИЦЕНЗ ЗА ПРИЛОЖЕНИЕ</string>
     <string name="licenses_attributions_section_data">ДАННИ И УСЛУГИ</string>
     <string name="licenses_attributions_section_playback">ЛИЦЕНЗИ ЗА ВЪЗПРОИЗВЕЖДАНЕ НА ANDROID</string>
     <string name="licenses_attributions_section_ui">БИБЛИОТЕКИ С ПОТРЕБИТЕЛСКИ ИНТЕРНЕТ</string>
     <string name="licenses_attributions_haze_title">Haze 1.7.2</string>
     <string name="licenses_attributions_haze_body">Използва се за ефекти на размазване на фона. Създадено от Крис Бейнс. Лицензирано под Apache License, версия 2.0.</string>
-    <string name="licenses_attributions_nuvio_title">Nuvio телевизор</string>
-    <string name="licenses_attributions_nuvio_body">Изходният код и лицензионните условия са достъпни в хранилището на проекта. Лицензиран под GNU General Public License v3.0.</string>
+    <string name="licenses_attributions_nuvio_title">Cine Ultimate TV</string>
+    <string name="licenses_attributions_nuvio_body">Copyright © 2026 jimdev — Cine Ultimate TV.</string>
     <string name="licenses_attributions_tmdb_title">Базата данни за филми (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nuvio използва TMDB API за метаданни за филми и телевизионни предавания, произведения на изкуството, трейлъри, актьорски състав, подробности за продукцията, колекции и препоръки. Този продукт използва TMDB API, но не е одобрен или сертифициран от TMDB.</string>
     <string name="licenses_attributions_trakt_title">Тракт</string>

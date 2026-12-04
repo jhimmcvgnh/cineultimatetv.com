@@ -386,7 +386,7 @@
 
     <string name="about_title">Over</string>
     <string name="about_subtitle">App-informatie, updates en juridische links</string>
-    <string name="about_made_with_love">Met ❤️ gemaakt door Tapframe en vrienden</string>
+    <string name="about_made_with_love">Met ❤️ gemaakt door jimdev</string>
     <string name="about_version">Versie %1$s</string>
     <string name="about_update_banner_title">Banner voor automatische updates</string>
     <string name="about_update_banner_subtitle">Toon een banner wanneer er een nieuwe versie beschikbaar is</string>
@@ -401,18 +401,18 @@
     <string name="update_channel_beta_description">Vroege updates die fouten kunnen bevatten, functies kunnen breken of zich onverwacht kunnen gedragen.</string>
     <string name="about_privacy_policy">Privacybeleid</string>
     <string name="about_privacy_policy_subtitle">Bekijk ons privacybeleid</string>
-    <string name="support_nuvio_name">Steun Nuvio</string>
-    <string name="about_supporters_contributors">Steun Nuvio</string>
+    <string name="support_nuvio_name">Steun Cine Ultimate</string>
+    <string name="about_supporters_contributors">Steun Cine Ultimate</string>
     <string name="about_supporters_contributors_subtitle">Steun het project en bekijk de community-credits</string>
     <string name="about_licenses_attributions">Licenties &amp; naamsvermelding</string>
     <string name="about_licenses_attributions_subtitle">Gegevensbronnen, dankbetuigingen en Android-licenties</string>
     <string name="licenses_attributions_title">Licenties &amp; naamsvermelding</string>
-    <string name="licenses_attributions_subtitle">Gegevensleveranciers, service-credits en Android-afspeellicenties die door Nuvio TV worden gebruikt.</string>
+    <string name="licenses_attributions_subtitle">Gegevensleveranciers, service-credits en Android-afspeellicenties die door Cine Ultimate TV worden gebruikt.</string>
     <string name="licenses_attributions_section_app">APP-LICENTIE</string>
     <string name="licenses_attributions_section_data">GEGEVENS &amp; SERVICES</string>
     <string name="licenses_attributions_section_playback">ANDROID-AFSPEELLICENTIES</string>
-    <string name="licenses_attributions_nuvio_title">Nuvio TV</string>
-    <string name="licenses_attributions_nuvio_body">De broncode en licentievoorwaarden zijn beschikbaar in de projectrepository. Gelicentieerd onder de GNU General Public License v3.0.</string>
+    <string name="licenses_attributions_nuvio_title">Cine Ultimate TV</string>
+    <string name="licenses_attributions_nuvio_body">Copyright © 2026 jimdev — Cine Ultimate TV.</string>
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nuvio gebruikt de TMDB-API voor metadata, illustraties, trailers, cast, productiedetails, collecties en aanbevelingen van films en series. Dit product gebruikt de TMDB-API, maar wordt niet onderschreven of gecertificeerd door TMDB.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>

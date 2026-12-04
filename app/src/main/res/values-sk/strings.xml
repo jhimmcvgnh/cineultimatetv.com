@@ -354,7 +354,7 @@
     
     <string name="about_title">O aplikácii</string>
     <string name="about_subtitle">Informácie o aplikácii, aktualizácie a právne odkazy</string>
-    <string name="about_made_with_love">Vytvorené s ❤️ tímom Tapframe a priateľmi</string>
+    <string name="about_made_with_love">Vytvorené s ❤️ od jimdev</string>
     <string name="about_version">Verzia %1$s</string>
     <string name="about_check_updates">Skontrolovať aktualizácie</string>
     <string name="about_check_updates_subtitle">Stiahnuť najnovšiu verziu</string>
@@ -365,12 +365,12 @@
     <string name="about_licenses_attributions">Licencie a atribúcie</string>
     <string name="about_licenses_attributions_subtitle">Zdroje dát, poďakovania a Android licencie</string>
     <string name="licenses_attributions_title">Licencie a atribúcie</string>
-    <string name="licenses_attributions_subtitle">Poskytovatelia dát, servisné kredity a Android licencie prehrávania používané Nuvio TV.</string>
+    <string name="licenses_attributions_subtitle">Poskytovatelia dát, servisné kredity a Android licencie prehrávania používané Cine Ultimate TV.</string>
     <string name="licenses_attributions_section_app">LICENCIA APLIKÁCIE</string>
     <string name="licenses_attributions_section_data">DÁT A SLUŽBY</string>
     <string name="licenses_attributions_section_playback">ANDROID LICENCIE PREHRÁVANIA</string>
-    <string name="licenses_attributions_nuvio_title">Nuvio TV</string>
-    <string name="licenses_attributions_nuvio_body">Zdrojový kód a licenčné podmienky sú dostupné v repozitári projektu. Licencované pod GNU General Public License v3.0.</string>
+    <string name="licenses_attributions_nuvio_title">Cine Ultimate TV</string>
+    <string name="licenses_attributions_nuvio_body">Copyright © 2026 jimdev — Cine Ultimate TV.</string>
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nuvio používa TMDB API pre metadáta filmov a TV, grafiku, trailery, obsadenie, produkčné detaily, kolekcie a odporúčania. Tento produkt používa TMDB API, ale nie je schválený ani certifikovaný TMDB.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>
@@ -2935,7 +2935,7 @@
     <string name="theme_color_graphite">Grafitová</string>
     <string name="about_update_banner_title">Banner automatickej aktualizácie</string>
     <string name="about_update_banner_subtitle">Zobraziť banner, keď je k dispozícii nová verzia</string>
-    <string name="support_nuvio_name">Podporiť Nuvio</string>
+    <string name="support_nuvio_name">Podporiť Cine Ultimate</string>
     <string name="supporter_membership_title">Členstvo podporovateľa Nuvio</string>
     <string name="supporter_membership_description">Podpora aplikácie Nuvio pomáha pokrývať náklady na infraštruktúru a nepretržitý vývoj, pričom základné funkcie ostávajú pre všetkých zadarmo.</string>
     <string name="supporter_membership_view">Zobraziť členstvo</string>

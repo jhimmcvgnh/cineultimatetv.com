@@ -369,7 +369,7 @@
 
 <string name="about_title">Informazioni</string>
 <string name="about_subtitle">Informazioni sull\'app, aggiornamenti e link legali</string>
-<string name="about_made_with_love">Fatto con ❤️ da Tapframe e amici</string>
+<string name="about_made_with_love">Fatto con ❤️ da jimdev</string>
 <string name="about_version">Versione %1$s</string>
 <string name="about_update_banner_title">Banner di aggiornamento automatico</string>
 <string name="about_update_banner_subtitle">Mostra un banner quando è disponibile una nuova versione</string>
@@ -384,18 +384,18 @@
 <string name="update_channel_beta_description">Aggiornamenti anticipati che potrebbero contenere bug, funzionalità non funzionanti o comportamenti inattesi.</string>
 <string name="about_privacy_policy">Informativa sulla privacy</string>
 <string name="about_privacy_policy_subtitle">Visualizza la nostra informativa sulla privacy</string>
-<string name="support_nuvio_name">Sostieni Nuvio</string>
+<string name="support_nuvio_name">Sostieni Cine Ultimate</string>
 <string name="about_supporters_contributors">Sostenitori &amp; Collaboratori</string>
 <string name="about_supporters_contributors_subtitle">Apri riconoscimenti e contributi al progetto</string>
 <string name="about_licenses_attributions">Licenze e attribuzioni</string>
 <string name="about_licenses_attributions_subtitle">Sorgenti dati, ringraziamenti e licenze Android</string>
 <string name="licenses_attributions_title">Licenze e attribuzioni</string>
-<string name="licenses_attributions_subtitle">Fornitori di dati, crediti dei servizi e licenze di riproduzione Android utilizzate da Nuvio TV.</string>
+<string name="licenses_attributions_subtitle">Fornitori di dati, crediti dei servizi e licenze di riproduzione Android utilizzate da Cine Ultimate TV.</string>
 <string name="licenses_attributions_section_app">LICENZA APP</string>
 <string name="licenses_attributions_section_data">DATI E SERVIZI</string>
 <string name="licenses_attributions_section_playback">LICENZE DI RIPRODUZIONE ANDROID</string>
-<string name="licenses_attributions_nuvio_title">Nuvio TV</string>
-<string name="licenses_attributions_nuvio_body">Il codice sorgente e i termini della licenza sono disponibili nel repository del progetto. Distribuito sotto licenza GNU General Public License v3.0.</string>
+<string name="licenses_attributions_nuvio_title">Cine Ultimate TV</string>
+<string name="licenses_attributions_nuvio_body">Copyright © 2026 jimdev — Cine Ultimate TV.</string>
 <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
 <string name="licenses_attributions_tmdb_body">Nuvio utilizza l\'API di TMDB per metadati di film e serie TV, locandine, trailer, cast, dettagli di produzione, collezioni e raccomandazioni. Questo prodotto utilizza l\'API di TMDB ma non è approvato o certificato da TMDB.</string>
 <string name="licenses_attributions_trakt_title">Trakt</string>

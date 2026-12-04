@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve NuvioTV.
+Thanks for helping improve Cine Ultimate TV (maintained by jimdev).
 
 ## Strict rules - read before opening anything
 

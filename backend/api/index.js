@@ -523,6 +523,42 @@ function sendJson(res, statusCode, data) {
     res.end(JSON.stringify(data));
 }
 
+function sendHtml(res, statusCode, html) {
+    res.statusCode = statusCode;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(html);
+}
+
+function renderLegalPage({ title, subtitle, sections }) {
+    const blocks = sections.map(s => `
+      <section style="background:rgba(12,17,29,0.92);border:1px solid rgba(59,130,246,0.22);border-radius:14px;padding:18px 20px;margin-bottom:14px;">
+        <h2 style="margin:0 0 8px 0;font-size:16px;color:#93c5fd;">${s.heading}</h2>
+        <p style="margin:0;font-size:14px;line-height:1.65;color:#cbd5e1;">${s.body}</p>
+      </section>
+    `).join('');
+    return `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${title} — Cine Ultimate</title>
+</head>
+<body style="margin:0;background:#06080E;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:28px 16px;">
+  <main style="max-width:740px;margin:0 auto;">
+    <header style="margin-bottom:22px;">
+      <div style="font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#60a5fa;font-weight:700;">Cine Ultimate</div>
+      <h1 style="margin:6px 0 6px 0;font-size:26px;color:#ffffff;">${title}</h1>
+      <p style="margin:0;font-size:14px;color:#94a3b8;">${subtitle}</p>
+    </header>
+    ${blocks}
+    <footer style="margin-top:26px;padding-top:16px;border-top:1px solid rgba(148,163,184,0.18);font-size:12px;color:#94a3b8;text-align:center;">
+      © 2026 jimdev — Cine Ultimate. Todos os direitos reservados.
+    </footer>
+  </main>
+</body>
+</html>`;
+}
+
 // ── HANDLER PRINCIPAL (Compatível com Vercel Serverless) ─────────────────────
 module.exports = async function handler(req, res) {
     // Tratamento de CORS Preflight (OPTIONS)
@@ -555,6 +591,53 @@ module.exports = async function handler(req, res) {
                 },
                 now: new Date().toISOString()
             });
+        }
+
+        // 1.0.2 Páginas legais (GET /privacy-policy e GET /terms)
+        if ((pathname === '/privacy-policy' || pathname === '/api/privacy-policy') && req.method === 'GET') {
+            return sendHtml(res, 200, renderLegalPage({
+                title: 'Política de Privacidade',
+                subtitle: 'Como o Cine Ultimate protege seus dados e sincroniza sua conta com segurança.',
+                sections: [
+                    {
+                        heading: '1. Dados coletados para acesso e pagamento',
+                        body: 'Para ativar o teste grátis ou confirmar seu pagamento PIX via Mercado Pago, armazenamos apenas o essencial no banco Supabase: e-mail de acesso, nome informado no checkout, identificadores de transação PIX e identificador técnico do dispositivo para controle do período de teste.'
+                    },
+                    {
+                        heading: '2. Perfis, configurações e privacidade na TV',
+                        body: 'Preferências locais de reprodução, listas e cache permanecem no aparelho do usuário. Perfis da conta (nome, avatar e PIN protegido por hash SHA-256) são sincronizados com segurança via Supabase Auth.'
+                    },
+                    {
+                        heading: '3. Serviços de terceiros opcionais',
+                        body: 'Integrações como TMDB, Trakt, Simkl, MDBList ou IntroDB são utilizadas apenas para metadados, marcadores de pular abertura/créditos e sincronização opcional habilitada pelo usuário.'
+                    },
+                    {
+                        heading: '4. Responsabilidade e Direitos Autorais',
+                        body: 'Projeto mantido por jimdev. Dúvidas ou solicitações relacionadas à conta podem ser tratadas pelos canais oficiais de suporte do Cine Ultimate.'
+                    }
+                ]
+            }));
+        }
+
+        if ((pathname === '/terms' || pathname === '/api/terms') && req.method === 'GET') {
+            return sendHtml(res, 200, renderLegalPage({
+                title: 'Termos de Uso',
+                subtitle: 'Condições de uso do aplicativo Cine Ultimate para Android e Android TV.',
+                sections: [
+                    {
+                        heading: '1. Licença de acesso',
+                        body: 'O acesso completo ao Cine Ultimate está vinculado ao Gmail autenticado na conta após confirmação do pagamento PIX ou durante o período válido de teste grátis no dispositivo.'
+                    },
+                    {
+                        heading: '2. Uso pessoal e fontes configuradas',
+                        body: 'O aplicativo atua como reprodutor e organizador de mídia compatível com addons e fontes configuradas pelo usuário, sem hospedar arquivos de vídeo nos servidores do aplicativo.'
+                    },
+                    {
+                        heading: '3. Propriedade Intelectual',
+                        body: 'Identidade visual, código-fonte adaptado e integrações do Cine Ultimate são mantidos sob direitos autorais de jimdev (© 2026 jimdev), preservando as licenças originais das bibliotecas open-source de terceiros.'
+                    }
+                ]
+            }));
         }
 
         // 1.0.5 Fallback de versão de APK para auto-updater (GET /api/app/latest?platform=tv|mobile)

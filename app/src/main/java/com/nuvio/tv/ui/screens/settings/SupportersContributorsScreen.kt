@@ -1304,8 +1304,7 @@ private fun ContributorDetailsDialog(
 
 @Composable
 private fun contributorRoleLabel(login: String): String? = when (login.lowercase(Locale.ROOT)) {
-    "milicevicivan" -> stringResource(R.string.contributor_role_translator)
-    "tapframe" -> stringResource(R.string.contributor_role_maintainer)
+    "jimdev", "jhimmcvgnh" -> stringResource(R.string.contributor_role_maintainer)
     else -> null
 }
 
@@ -1313,20 +1312,7 @@ private data class ContributorSupportLink(
     val kofiUrl: String? = null
 )
 
-private val contributorSupportLinks = mapOf(
-    "skoruppa" to ContributorSupportLink(
-        kofiUrl = "https://ko-fi.com/skoruppa"
-    ),
-    "crisszollo" to ContributorSupportLink(
-        kofiUrl = "https://ko-fi.com/crisszollo"
-    ),
-    "whitegiso" to ContributorSupportLink(
-        kofiUrl = "https://ko-fi.com/whitegiso"
-    ),
-    "edoedac0" to ContributorSupportLink(
-        kofiUrl = "https://ko-fi.com/edoedac"
-    )
-)
+private val contributorSupportLinks: Map<String, ContributorSupportLink> = emptyMap()
 
 private fun contributorSupportLink(login: String): ContributorSupportLink? =
     contributorSupportLinks[login.lowercase(Locale.ROOT)]

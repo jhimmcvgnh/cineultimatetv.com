@@ -4,6 +4,14 @@
     {
       "source": "/api/(.*)",
       "destination": "/api/index.js"
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/terms",
+      "destination": "/api/index.js"
     }
   ],
   "headers": [

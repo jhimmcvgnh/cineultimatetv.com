@@ -45,6 +45,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.R
 import com.nuvio.tv.core.build.AppFeaturePolicy
+import com.nuvio.tv.core.network.CineBackendConfig
 import com.nuvio.tv.ui.components.MemberBrandWordmark
 
 @Composable
@@ -132,7 +133,17 @@ fun AboutSettingsContent(
                             )
 
                             Text(
-                                text = stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
+                                text = stringResource(R.string.about_copyright),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NuvioTheme.colors.TextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Text(
+                                text = stringResource(
+                                    R.string.about_version,
+                                    "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NuvioTheme.colors.TextSecondary,
                                 textAlign = TextAlign.Center
@@ -159,7 +170,7 @@ fun AboutSettingsContent(
                                 onClick = {
                                     val intent = Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://nuvio.tv/privacy-policy")
+                                        Uri.parse("${CineBackendConfig.baseUrl}/privacy-policy")
                                     )
                                     context.startActivity(intent)
                                 }

@@ -31,3 +31,9 @@ cd cine-ultimate-tv
 ```
 
 O APK gerado estará em `app/build/outputs/apk/full/debug/`.
+
+## Direitos Autorais e Autoria
+
+**Cine Ultimate TV**  
+Copyright © 2026 **jimdev**. Todos os direitos reservados.  
+Consulte o arquivo [COPYRIGHT](COPYRIGHT) para atribuições e licenças de bibliotecas de terceiros incluídas.
