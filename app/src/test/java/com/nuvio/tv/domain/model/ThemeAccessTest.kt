@@ -10,9 +10,10 @@ class ThemeAccessTest {
     fun customThemesAreAvailableWithoutMembership() {
         val themes = availableAppThemes(CosmeticEntitlements.None)
 
-        assertEquals(AppTheme.CUSTOM, themes.first())
+        assertEquals(AppTheme.CRIMSON, themes.first())
+        assertTrue(AppTheme.CUSTOM in themes)
         assertEquals(AppTheme.CUSTOM, resolveAppTheme(AppTheme.CUSTOM, CosmeticEntitlements.None))
-        assertEquals(AppTheme.WHITE, resolveAppTheme(null, CosmeticEntitlements.None))
+        assertEquals(AppTheme.CRIMSON, resolveAppTheme(null, CosmeticEntitlements.None))
         assertEquals(themes.size, themes.distinct().size)
     }
 
@@ -38,11 +39,11 @@ class ThemeAccessTest {
         assertFalse(AppTheme.ROSE_GOLD in availableThemes)
         assertFalse(AppTheme.ARCTIC_BLUE in availableThemes)
         assertFalse(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.WHITE, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
+        assertEquals(AppTheme.CRIMSON, resolveAppTheme(AppTheme.GOLD, CosmeticEntitlements.None))
     }
 
     @Test
-    fun supporterAccessUnlocksAllThemesAndDefaultsToGold() {
+    fun supporterAccessUnlocksAllThemes() {
         val entitlements = CosmeticEntitlements.SupporterPreview
         val availableThemes = availableAppThemes(entitlements)
 
@@ -51,7 +52,7 @@ class ThemeAccessTest {
         assertTrue(AppTheme.ROSE_GOLD in availableThemes)
         assertTrue(AppTheme.ARCTIC_BLUE in availableThemes)
         assertTrue(AppTheme.GRAPHITE in availableThemes)
-        assertEquals(AppTheme.GOLD, resolveAppTheme(null, entitlements))
+        assertEquals(AppTheme.GOLD, resolveAppTheme(AppTheme.GOLD, entitlements))
     }
 
     @Test
@@ -62,7 +63,7 @@ class ThemeAccessTest {
 
         assertTrue(AppTheme.ARCTIC_BLUE in availableAppThemes(entitlements))
         assertFalse(AppTheme.GOLD in availableAppThemes(entitlements))
-        assertEquals(AppTheme.ARCTIC_BLUE, resolveAppTheme(null, entitlements))
+        assertEquals(AppTheme.ARCTIC_BLUE, resolveAppTheme(AppTheme.ARCTIC_BLUE, entitlements))
     }
 
     @Test

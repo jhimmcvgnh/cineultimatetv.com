@@ -1,5 +1,8 @@
 package com.nuvio.tv.core.auth
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -13,8 +16,28 @@ data class SavedHostSession(
     val paidVerified: Boolean = true,
     val isTrial: Boolean = false,
     val trialExpiresAtEpochMs: Long? = null,
-    val trialDaysRemaining: Int = 0
-)
+    val trialDaysRemaining: Int = 0,
+    val planId: String = "plano_unico_100",
+    val referralCode: String? = null,
+    val referredByCode: String? = null,
+    val referralUsesCount: Int = 0,
+    val discountPercent: Int = 0,
+    val hasDiscount: Boolean = false,
+    val vipUnlocked: Boolean = false,
+    val upsellUnlocked: Boolean = false,
+    val maxProfiles: Int = 4,
+    val effectiveAmount: Double = 100.0,
+    val formattedEffectiveAmount: String = "R$ 100,00"
+) {
+    val resolvedMaxProfiles: Int
+        get() = resolveHostMaxProfiles(maxProfiles, vipUnlocked)
+}
+
+fun resolveHostMaxProfiles(rawMaxProfiles: Int?, vipUnlocked: Boolean): Int {
+    val defaultCap = if (vipUnlocked) 8 else 4
+    val base = rawMaxProfiles?.takeIf { it > 0 } ?: defaultCap
+    return if (vipUnlocked) base.coerceAtLeast(8).coerceAtMost(8) else base.coerceIn(1, 8)
+}
 
 @Serializable
 data class PersistedPaymentState(
@@ -23,7 +46,9 @@ data class PersistedPaymentState(
     val confirmedPaidHasAccount: Boolean = false,
     val confirmedPaymentId: String? = null,
     val verifiedPaidEmail: String? = null,
-    val isSignUpMode: Boolean = true
+    val isSignUpMode: Boolean = true,
+    val appliedReferralCode: String? = null,
+    val upsellSelected: Boolean = false
 )
 
 @Serializable
@@ -32,7 +57,8 @@ data class PersistedDeviceTrialLock(
     val isTrialExpired: Boolean = false,
     val trialExpiresAtEpochMs: Long? = null,
     val trialDaysRemaining: Int = 0,
-    val isPaidUpgraded: Boolean = false
+    val isPaidUpgraded: Boolean = false,
+    val referredByCode: String? = null
 )
 
 object CineSessionPersistence {
@@ -43,25 +69,38 @@ object CineSessionPersistence {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val _hostSessionFlow = MutableStateFlow<SavedHostSession?>(null)
+    val hostSessionFlow: StateFlow<SavedHostSession?> = _hostSessionFlow.asStateFlow()
+
     fun loadHostSession(): SavedHostSession? {
         val raw = CineAuthStorage.loadValue(KEY_HOST_SESSION).orEmpty().trim()
-        if (raw.isEmpty()) return null
-        return runCatching { json.decodeFromString<SavedHostSession>(raw) }
+        if (raw.isEmpty()) {
+            _hostSessionFlow.value = null
+            return null
+        }
+        val parsed = runCatching { json.decodeFromString<SavedHostSession>(raw) }
             .getOrNull()
             ?.takeIf { it.userId.isNotBlank() && it.email.isNotBlank() && it.paidVerified }
+        _hostSessionFlow.value = parsed
+        return parsed
     }
 
     fun saveHostSession(session: SavedHostSession) {
         val normalized = session.copy(
             userId = session.userId.trim(),
-            email = session.email.trim().lowercase()
+            email = session.email.trim().lowercase(),
+            referralCode = session.referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() },
+            referredByCode = session.referredByCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() },
+            maxProfiles = resolveHostMaxProfiles(session.maxProfiles, session.vipUnlocked)
         )
         if (normalized.userId.isBlank() || normalized.email.isBlank()) return
         CineAuthStorage.saveValue(KEY_HOST_SESSION, json.encodeToString(normalized))
+        _hostSessionFlow.value = normalized
     }
 
     fun clearHostSession() {
         CineAuthStorage.saveValue(KEY_HOST_SESSION, null)
+        _hostSessionFlow.value = null
     }
 
     fun loadPaymentState(): PersistedPaymentState? {
@@ -75,12 +114,15 @@ object CineSessionPersistence {
             confirmedPaidEmail = state.confirmedPaidEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
             verifiedPaidEmail = state.verifiedPaidEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() },
             pendingCheckoutSessionId = state.pendingCheckoutSessionId?.trim()?.takeIf { it.isNotBlank() },
-            confirmedPaymentId = state.confirmedPaymentId?.trim()?.takeIf { it.isNotBlank() }
+            confirmedPaymentId = state.confirmedPaymentId?.trim()?.takeIf { it.isNotBlank() },
+            appliedReferralCode = state.appliedReferralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
         )
         if (
             normalized.pendingCheckoutSessionId == null &&
             normalized.confirmedPaidEmail == null &&
-            normalized.verifiedPaidEmail == null
+            normalized.verifiedPaidEmail == null &&
+            normalized.appliedReferralCode == null &&
+            !normalized.upsellSelected
         ) {
             clearPaymentState()
             return
@@ -114,7 +156,13 @@ object CineSessionPersistence {
     fun saveDeviceTrialLock(lock: PersistedDeviceTrialLock) {
         val cleanEmail = lock.boundTrialEmail.trim().lowercase()
         if (cleanEmail.isBlank()) return
-        val normalized = lock.copy(boundTrialEmail = cleanEmail)
+        val existing = loadDeviceTrialLock()
+        val resolvedCode = lock.referredByCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+            ?: existing?.takeIf { it.boundTrialEmail.equals(cleanEmail, ignoreCase = true) }?.referredByCode
+        val normalized = lock.copy(
+            boundTrialEmail = cleanEmail,
+            referredByCode = resolvedCode
+        )
         CineAuthStorage.savePaymentValue(KEY_DEVICE_TRIAL_LOCK, json.encodeToString(normalized))
     }
 

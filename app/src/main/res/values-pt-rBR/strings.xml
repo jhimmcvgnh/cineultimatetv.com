@@ -2408,6 +2408,7 @@
     <string name="update_available">Atualização disponível</string>
     <string name="update_downloading">Baixando atualização</string>
     <string name="update_download">Baixar</string>
+    <string name="update_action_update">Atualizar</string>
     <string name="update_downloading_ellipsis">Baixando…</string>
     <string name="update_downloading_progress">Baixando %1$d%%</string>
     <string name="update_preparing_download">Preparando download</string>

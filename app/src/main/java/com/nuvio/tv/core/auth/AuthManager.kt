@@ -182,7 +182,17 @@ class AuthManager @Inject constructor(
                         val upgraded = saved.copy(
                             isTrial = check.isTrial && !check.isPaid,
                             trialExpiresAtEpochMs = check.trialExpiresAtMs,
-                            trialDaysRemaining = check.trialDaysRemaining
+                            trialDaysRemaining = check.trialDaysRemaining,
+                            referralCode = check.referralCode ?: saved.referralCode,
+                            referredByCode = check.referredByCode ?: saved.referredByCode,
+                            referralUsesCount = check.referralUsesCount,
+                            discountPercent = check.discountPercent,
+                            hasDiscount = check.hasDiscount,
+                            vipUnlocked = check.vipUnlocked,
+                            upsellUnlocked = check.upsellUnlocked,
+                            maxProfiles = check.maxProfiles,
+                            effectiveAmount = check.effectiveAmount,
+                            formattedEffectiveAmount = check.formattedEffectiveAmount
                         )
                         CineSessionPersistence.saveHostSession(upgraded)
                         _hostSession.value = upgraded
@@ -233,15 +243,12 @@ class AuthManager @Inject constructor(
             val email = refreshed.user?.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
                 ?: saved?.email.orEmpty()
             if (uid.isNotBlank() && email.isNotBlank()) {
-                val updated = SavedHostSession(
+                val updated = (saved ?: SavedHostSession(userId = uid, email = email)).copy(
                     userId = uid,
                     email = email,
                     accessToken = refreshed.access_token,
                     refreshToken = refreshed.refresh_token.ifBlank { refreshToken },
-                    paidVerified = true,
-                    isTrial = saved?.isTrial ?: false,
-                    trialExpiresAtEpochMs = saved?.trialExpiresAtEpochMs,
-                    trialDaysRemaining = saved?.trialDaysRemaining ?: 0
+                    paidVerified = true
                 )
                 CineSessionPersistence.saveHostSession(updated)
                 _hostSession.value = updated
@@ -281,11 +288,26 @@ class AuthManager @Inject constructor(
                 }
                 return false
             }
-            val updated = saved.copy(
+            var updated = saved.copy(
                 isTrial = info.isTrial && !info.isPaid,
                 trialExpiresAtEpochMs = info.trialExpiresAtMs,
-                trialDaysRemaining = info.trialDaysRemaining
+                trialDaysRemaining = info.trialDaysRemaining,
+                referralCode = info.referralCode ?: saved.referralCode,
+                referredByCode = info.referredByCode ?: saved.referredByCode,
+                referralUsesCount = info.referralUsesCount,
+                discountPercent = info.discountPercent,
+                hasDiscount = info.hasDiscount,
+                vipUnlocked = info.vipUnlocked,
+                upsellUnlocked = info.upsellUnlocked,
+                maxProfiles = info.maxProfiles,
+                effectiveAmount = info.effectiveAmount,
+                formattedEffectiveAmount = info.formattedEffectiveAmount
             )
+            currentAccessToken()?.let { tok ->
+                cineAuthClient.fetchMe(tok).getOrNull()?.let { me ->
+                    updated = mergeSessionWithAuthUser(updated, me)
+                }
+            }
             CineSessionPersistence.saveHostSession(updated)
             _hostSession.value = updated
             return true
@@ -321,15 +343,127 @@ class AuthManager @Inject constructor(
         runCatching { accountLocalDataResetService.clearAfterSignOut() }
     }
 
+    private fun mergeSessionWithAuthUser(base: SavedHostSession, user: CineAuthUser): SavedHostSession {
+        return base.copy(
+            email = user.email.ifBlank { base.email }.trim().lowercase(),
+            planId = user.planId.ifBlank { base.planId },
+            isTrial = user.isTrial,
+            trialExpiresAtEpochMs = user.trialExpiresAtMs ?: base.trialExpiresAtEpochMs,
+            trialDaysRemaining = user.trialDaysRemaining,
+            referralCode = user.referralCode ?: base.referralCode,
+            referredByCode = user.referredByCode ?: base.referredByCode,
+            referralUsesCount = user.referralUsesCount,
+            discountPercent = user.discountPercent,
+            hasDiscount = user.hasDiscount,
+            vipUnlocked = user.vipUnlocked,
+            upsellUnlocked = user.upsellUnlocked,
+            maxProfiles = user.maxProfiles,
+            effectiveAmount = user.effectiveAmount,
+            formattedEffectiveAmount = user.formattedEffectiveAmount
+        )
+    }
+
+    suspend fun refreshHostAccountStatus(): Result<SavedHostSession> = runCatching {
+        val current = _hostSession.value ?: CineSessionPersistence.loadHostSession()
+            ?: throw IllegalStateException("Nenhuma conta conectada.")
+        cineAuthClient.refreshPlanInfo()
+        var merged = current
+
+        var token = currentAccessToken()
+        var meResult = token?.let { cineAuthClient.fetchMe(it) }
+        if (meResult?.isFailure == true) {
+            val refreshed = refreshAccessToken()
+            if (!refreshed.isNullOrBlank() && refreshed != token) {
+                token = refreshed
+                meResult = cineAuthClient.fetchMe(token)
+            }
+        }
+        val meUser = meResult?.getOrNull()
+        if (meUser != null) {
+            merged = mergeSessionWithAuthUser(merged, meUser)
+        }
+
+        val check = cineAuthClient.checkEmail(merged.email).getOrNull()
+        if (check != null) {
+            merged = merged.copy(
+                isTrial = check.isTrial && !check.isPaid,
+                trialExpiresAtEpochMs = check.trialExpiresAtMs ?: merged.trialExpiresAtEpochMs,
+                trialDaysRemaining = check.trialDaysRemaining,
+                referralCode = check.referralCode ?: merged.referralCode,
+                referredByCode = check.referredByCode ?: merged.referredByCode,
+                referralUsesCount = maxOf(check.referralUsesCount, meUser?.referralUsesCount ?: 0),
+                discountPercent = if (meUser != null) meUser.discountPercent else check.discountPercent,
+                hasDiscount = meUser?.hasDiscount ?: check.hasDiscount,
+                vipUnlocked = (meUser?.vipUnlocked == true) || check.vipUnlocked,
+                upsellUnlocked = (meUser?.upsellUnlocked == true) || check.upsellUnlocked,
+                maxProfiles = resolveHostMaxProfiles(
+                    maxOf(meUser?.maxProfiles ?: 4, check.maxProfiles),
+                    (meUser?.vipUnlocked == true) || check.vipUnlocked
+                ),
+                effectiveAmount = meUser?.effectiveAmount ?: check.effectiveAmount,
+                formattedEffectiveAmount = meUser?.formattedEffectiveAmount ?: check.formattedEffectiveAmount
+            )
+        } else if (meUser == null) {
+            meResult?.exceptionOrNull()?.let { throw it }
+        }
+
+        CineSessionPersistence.saveHostSession(merged)
+        _hostSession.value = merged
+        refreshDeviceTrialLock()
+        merged
+    }
+
+    suspend fun applyReferralCode(code: String): Result<SavedHostSession> = runCatching {
+        val current = _hostSession.value ?: CineSessionPersistence.loadHostSession()
+            ?: throw IllegalStateException("Entre na sua conta antes de aplicar um código.")
+        val applied = cineAuthClient.applyReferralCode(current.email, code).getOrThrow()
+        var updated = if (applied.user != null) {
+            mergeSessionWithAuthUser(current, applied.user)
+        } else {
+            current.copy(
+                referredByCode = applied.code ?: current.referredByCode,
+                discountPercent = applied.discountPercent,
+                hasDiscount = applied.hasDiscount,
+                vipUnlocked = applied.vipUnlocked,
+                upsellUnlocked = applied.upsellUnlocked,
+                maxProfiles = applied.maxProfiles,
+                effectiveAmount = applied.effectiveAmount,
+                formattedEffectiveAmount = applied.formattedEffectiveAmount
+            )
+        }
+        CineSessionPersistence.saveHostSession(updated)
+        _hostSession.value = updated
+        if (updated.isTrial) {
+            CineSessionPersistence.saveDeviceTrialLock(
+                PersistedDeviceTrialLock(
+                    boundTrialEmail = updated.email,
+                    isTrialExpired = false,
+                    trialExpiresAtEpochMs = updated.trialExpiresAtEpochMs,
+                    trialDaysRemaining = updated.trialDaysRemaining,
+                    isPaidUpgraded = false,
+                    referredByCode = updated.referredByCode
+                )
+            )
+        }
+        refreshHostAccountStatus().getOrNull()?.let { updated = it }
+        updated
+    }
+
     suspend fun signUpWithCineUltimate(
         email: String,
         password: String,
-        isTrial: Boolean = false
+        isTrial: Boolean = false,
+        referralCode: String? = null
     ): Result<Unit> {
         _cineAuthError.value = null
         explicitSignOutRequested = false
         val normalized = email.trim().lowercase()
-        val result = cineAuthClient.register(normalized, password, isTrial = isTrial)
+        val result = cineAuthClient.register(
+            email = normalized,
+            password = password,
+            isTrial = isTrial,
+            referralCode = referralCode
+        )
         refreshDeviceTrialLock()
         if (result.isFailure) {
             val ex = result.exceptionOrNull()
@@ -392,7 +526,18 @@ class AuthManager @Inject constructor(
             paidVerified = true,
             isTrial = backend.user.isTrial,
             trialExpiresAtEpochMs = backend.user.trialExpiresAtMs,
-            trialDaysRemaining = backend.user.trialDaysRemaining
+            trialDaysRemaining = backend.user.trialDaysRemaining,
+            planId = backend.user.planId,
+            referralCode = backend.user.referralCode,
+            referredByCode = backend.user.referredByCode,
+            referralUsesCount = backend.user.referralUsesCount,
+            discountPercent = backend.user.discountPercent,
+            hasDiscount = backend.user.hasDiscount,
+            vipUnlocked = backend.user.vipUnlocked,
+            upsellUnlocked = backend.user.upsellUnlocked,
+            maxProfiles = backend.user.maxProfiles,
+            effectiveAmount = backend.user.effectiveAmount,
+            formattedEffectiveAmount = backend.user.formattedEffectiveAmount
         )
         CineSessionPersistence.saveHostSession(savedSession)
         _hostSession.value = savedSession
@@ -449,7 +594,17 @@ class AuthManager @Inject constructor(
                                         paidVerified = true,
                                         isTrial = check.isTrial && !check.isPaid,
                                         trialExpiresAtEpochMs = check.trialExpiresAtMs,
-                                        trialDaysRemaining = check.trialDaysRemaining
+                                        trialDaysRemaining = check.trialDaysRemaining,
+                                        referralCode = check.referralCode,
+                                        referredByCode = check.referredByCode,
+                                        referralUsesCount = check.referralUsesCount,
+                                        discountPercent = check.discountPercent,
+                                        hasDiscount = check.hasDiscount,
+                                        vipUnlocked = check.vipUnlocked,
+                                        upsellUnlocked = check.upsellUnlocked,
+                                        maxProfiles = check.maxProfiles,
+                                        effectiveAmount = check.effectiveAmount,
+                                        formattedEffectiveAmount = check.formattedEffectiveAmount
                                     )
                                     CineSessionPersistence.saveHostSession(newSaved)
                                     _hostSession.value = newSaved

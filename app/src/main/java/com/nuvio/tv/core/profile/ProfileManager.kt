@@ -2,6 +2,7 @@ package com.nuvio.tv.core.profile
 
 import android.content.Context
 import com.nuvio.tv.R
+import com.nuvio.tv.core.auth.CineSessionPersistence
 import com.nuvio.tv.data.local.ProfileDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
 import com.nuvio.tv.domain.model.UserProfile
@@ -12,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -27,10 +29,20 @@ class ProfileManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        const val MAX_PROFILES = 6
+        const val STANDARD_MAX_PROFILES = 4
+        const val VIP_MAX_PROFILES = 8
+        const val MAX_PROFILES = VIP_MAX_PROFILES
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val maxAllowedProfiles: StateFlow<Int> = CineSessionPersistence.hostSessionFlow
+        .map { session -> session?.resolvedMaxProfiles ?: STANDARD_MAX_PROFILES }
+        .stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            CineSessionPersistence.hostSessionFlow.value?.resolvedMaxProfiles ?: STANDARD_MAX_PROFILES
+        )
 
     val activeProfileId: StateFlow<Int> = profileDataStore.activeProfileId
         .stateIn(scope, SharingStarted.Eagerly, 1)
@@ -63,7 +75,14 @@ class ProfileManager @Inject constructor(
         get() = activeProfileId.value == 1
 
     val canCreateProfile: Boolean
-        get() = profiles.value.size < MAX_PROFILES
+        get() = profiles.value.size < maxAllowedProfiles.value
+
+    val canCreateProfileFlow: StateFlow<Boolean> = combine(
+        profiles,
+        maxAllowedProfiles
+    ) { list, limit ->
+        list.size < limit
+    }.stateIn(scope, SharingStarted.Eagerly, true)
 
     suspend fun setActiveProfile(id: Int) {
         val exists = profiles.value.any { it.id == id }
@@ -92,10 +111,11 @@ class ProfileManager @Inject constructor(
         avatarId: String? = null
     ): UserProfile? {
         val current = profiles.value
-        if (current.size >= MAX_PROFILES) return null
+        val limit = maxAllowedProfiles.value
+        if (current.size >= limit) return null
 
         val usedIds = current.map { it.id }.toSet()
-        val nextId = (2..MAX_PROFILES).firstOrNull { it !in usedIds } ?: return null
+        val nextId = (2..limit).firstOrNull { it !in usedIds } ?: return null
 
         val profile = UserProfile(
             id = nextId,

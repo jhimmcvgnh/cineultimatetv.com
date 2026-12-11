@@ -22,6 +22,8 @@ class ProfileSettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
+    val maxProfiles: StateFlow<Int> = profileManager.maxAllowedProfiles
+    val canAddProfileState: StateFlow<Boolean> = profileManager.canCreateProfileFlow
 
     val isPrimaryProfileActive: StateFlow<Boolean> = profileManager.activeProfileId
         .map { it == 1 }

@@ -45,6 +45,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -215,6 +217,8 @@ fun ProfileSelectionScreen(
 ) {
     val context = LocalContext.current
     val profiles by viewModel.profiles.collectAsState()
+    val maxProfiles by viewModel.maxProfiles.collectAsState()
+    val canAddProfile by viewModel.canAddProfileState.collectAsState()
     val activeProfileId by viewModel.activeProfileId.collectAsState()
     val avatarCatalog by viewModel.avatarCatalog.collectAsState()
     val profileBackgroundCatalog by viewModel.profileBackgroundCatalog.collectAsState()
@@ -286,10 +290,17 @@ fun ProfileSelectionScreen(
     } else {
         stringResource(R.string.profile_selection_subtitle)
     }
-    val screenHint = if (isManagementMode) {
-        stringResource(R.string.profile_manage_hint)
-    } else {
-        stringResource(R.string.profile_selection_hint)
+    val screenHint = when {
+        !canAddProfile && maxProfiles <= 4 ->
+            "${profiles.size}/$maxProfiles perfis • Aplique um código de indicação na Conta para liberar até 8 perfis VIP"
+        maxProfiles >= 8 ->
+            "${profiles.size}/$maxProfiles perfis VIP • " + if (isManagementMode) {
+                stringResource(R.string.profile_manage_hint)
+            } else {
+                stringResource(R.string.profile_selection_hint)
+            }
+        isManagementMode -> stringResource(R.string.profile_manage_hint)
+        else -> stringResource(R.string.profile_selection_hint)
     }
 
     if (onBackPress != null) {
@@ -398,7 +409,7 @@ fun ProfileSelectionScreen(
                     isManagementMode = isManagementMode,
                     profiles = profiles,
                     activeProfileId = activeProfileId,
-                    canAddProfile = viewModel.canAddProfile,
+                    canAddProfile = canAddProfile,
                     profilePinEnabled = profilePinEnabled,
                     avatarImageUrlsById = avatarImageUrlsById,
                     brandWordmarkRes = focusedBrandWordmarkRes,
@@ -970,6 +981,7 @@ private fun ProfileSelectionMainContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileGrid(
     profiles: List<UserProfile>,
@@ -1013,47 +1025,78 @@ private fun ProfileGrid(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
+            val useMultiRow = totalItems > 5
             val defaultGridWidth = profileGridWidth(
-                itemCount = totalItems,
+                itemCount = if (useMultiRow) minOf(totalItems, 4) else totalItems,
                 cardWidth = ProfileSelectionSpacing.CardWidth,
                 itemGap = ProfileSelectionSpacing.GridItemGap
             )
             val fullSizeTightGridWidth = profileGridWidth(
-                itemCount = totalItems,
+                itemCount = if (useMultiRow) minOf(totalItems, 4) else totalItems,
                 cardWidth = ProfileSelectionSpacing.CardWidth,
                 itemGap = ProfileSelectionSpacing.CompactGridItemGap
             )
-            val useCompactCards = defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth
-            val gridItemGap = if (defaultGridWidth > maxWidth) {
+            val useCompactCards = useMultiRow || (defaultGridWidth > maxWidth && fullSizeTightGridWidth > maxWidth)
+            val gridItemGap = if (useMultiRow || defaultGridWidth > maxWidth) {
                 ProfileSelectionSpacing.CompactGridItemGap
             } else {
                 ProfileSelectionSpacing.GridItemGap
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(gridItemGap),
-                verticalAlignment = Alignment.Top
-            ) {
-                profiles.forEachIndexed { index, profile ->
-                    ProfileCard(
-                        profile = profile,
-                        avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
-                            ?: profile.avatarId?.let(avatarImageUrlsById::get),
-                        focusRequester = focusRequesters[index],
-                        compact = useCompactCards,
-                        profileTheme = profileThemes[profile.id],
-                        onFocused = { onProfileFocused(profile) },
-                        onClick = { onProfileSelected(profile) },
-                        onLongPress = { onProfileLongPress(profile) }
-                    )
+            if (useMultiRow) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(gridItemGap, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
+                    maxItemsInEachRow = 5
+                ) {
+                    profiles.forEachIndexed { index, profile ->
+                        ProfileCard(
+                            profile = profile,
+                            avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: profile.avatarId?.let(avatarImageUrlsById::get),
+                            focusRequester = focusRequesters[index],
+                            compact = useCompactCards,
+                            profileTheme = profileThemes[profile.id],
+                            onFocused = { onProfileFocused(profile) },
+                            onClick = { onProfileSelected(profile) },
+                            onLongPress = { onProfileLongPress(profile) }
+                        )
+                    }
+                    if (canAddProfile) {
+                        AddProfileCard(
+                            focusRequester = focusRequesters[profiles.size],
+                            compact = useCompactCards,
+                            onFocused = { onProfileFocused(null) },
+                            onClick = onAddProfileClick
+                        )
+                    }
                 }
-                if (canAddProfile) {
-                    AddProfileCard(
-                        focusRequester = focusRequesters[profiles.size],
-                        compact = useCompactCards,
-                        onFocused = { onProfileFocused(null) },
-                        onClick = onAddProfileClick
-                    )
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gridItemGap),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    profiles.forEachIndexed { index, profile ->
+                        ProfileCard(
+                            profile = profile,
+                            avatarImageUrl = profile.avatarUrl?.takeIf { it.isNotBlank() }
+                                ?: profile.avatarId?.let(avatarImageUrlsById::get),
+                            focusRequester = focusRequesters[index],
+                            compact = useCompactCards,
+                            profileTheme = profileThemes[profile.id],
+                            onFocused = { onProfileFocused(profile) },
+                            onClick = { onProfileSelected(profile) },
+                            onLongPress = { onProfileLongPress(profile) }
+                        )
+                    }
+                    if (canAddProfile) {
+                        AddProfileCard(
+                            focusRequester = focusRequesters[profiles.size],
+                            compact = useCompactCards,
+                            onFocused = { onProfileFocused(null) },
+                            onClick = onAddProfileClick
+                        )
+                    }
                 }
             }
         }

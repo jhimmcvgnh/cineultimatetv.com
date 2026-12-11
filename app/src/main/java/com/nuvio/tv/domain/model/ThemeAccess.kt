@@ -13,8 +13,11 @@ private val standardThemes = listOf(AppTheme.WHITE) + AppTheme.entries.filterNot
 }
 
 fun availableAppThemes(entitlements: CosmeticEntitlements): List<AppTheme> {
-    return listOf(AppTheme.CRIMSON, AppTheme.GOLD) +
-        supporterThemes.keys.filter { it != AppTheme.GOLD } +
+    val unlockedVipThemes = supporterThemes.entries
+        .filter { (_, entitlement) -> entitlements.includes(entitlement) }
+        .map { (theme, _) -> theme }
+    return listOf(AppTheme.CRIMSON) +
+        unlockedVipThemes +
         AppTheme.CUSTOM +
         standardThemes.filter { it != AppTheme.CRIMSON }
 }

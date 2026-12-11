@@ -240,6 +240,16 @@ fun ThemeSettingsContent(
                     }
                     SettingsHorizontalScrollIndicators(state = themeRowState)
                 }
+                Text(
+                    text = if (uiState.isVipUnlocked) {
+                        "VIP liberado: Temas Gold, Jade, Ouro Rosa, Azul Ártico, Grafite e Gradiente desbloqueados."
+                    } else {
+                        "Plano Padrão: 7 temas + Custom sólido. Aplique um código de indicação na aba Conta para liberar os Temas VIP e Gradientes."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (uiState.isVipUnlocked) NuvioTheme.colors.Secondary else NuvioTheme.colors.TextTertiary,
+                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xs, vertical = NuvioTheme.spacing.xxs)
+                )
                 SettingsToggleRow(
                     title = stringResource(R.string.appearance_amoled_mode),
                     subtitle = stringResource(R.string.appearance_amoled_mode_subtitle),

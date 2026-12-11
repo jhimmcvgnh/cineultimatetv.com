@@ -2412,6 +2412,7 @@
     <string name="update_available">Update available</string>
     <string name="update_downloading">Downloading update</string>
     <string name="update_download">Download</string>
+    <string name="update_action_update" tools:ignore="MissingTranslation">Update</string>
     <string name="update_downloading_ellipsis">Downloading…</string>
     <string name="update_downloading_progress">Downloading %1$d%%</string>
     <string name="update_preparing_download">Preparing download</string>

@@ -8,6 +8,7 @@ import com.nuvio.tv.data.local.DebugSettingsDataStore
 import com.nuvio.tv.data.local.MemberAccessDataStore
 import com.nuvio.tv.data.remote.supabase.MemberAccessRemoteDataSource
 import com.nuvio.tv.domain.model.AuthState
+import com.nuvio.tv.domain.model.CosmeticEntitlements
 import com.nuvio.tv.domain.model.MemberAccess
 import com.nuvio.tv.domain.model.MemberTier
 import kotlinx.coroutines.CancellationException
@@ -51,41 +52,67 @@ class MemberAccessRepository @Inject constructor(
     @Volatile
     private var lastVerifiedUserId: String? = null
 
+    private data class AccessInputs(
+        val debugTier: MemberTier?,
+        val authState: AuthState,
+        val vipUnlocked: Boolean,
+        val generation: Long
+    )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val access: StateFlow<MemberAccess> = combine(
         debugSettingsDataStore.memberTier,
         authManager.authState,
+        authManager.hostSession,
         refreshGeneration
-    ) { debugTier, authState, generation -> Triple(debugTier, authState, generation) }
+    ) { debugTier, authState, hostSession, generation ->
+        AccessInputs(
+            debugTier = debugTier,
+            authState = authState,
+            vipUnlocked = hostSession?.vipUnlocked == true,
+            generation = generation
+        )
+    }
         .distinctUntilChanged()
-        .transformLatest { (debugTier, authState) ->
+        .transformLatest { (debugTier, authState, vipUnlocked, _) ->
             val previewAccess = resolveMemberAccess(BuildConfig.IS_DEBUG_BUILD, debugTier)
             if (previewAccess != MemberAccess.None) {
                 emit(previewAccess)
             } else if (authState is AuthState.FullAccount) {
-                val cachedAccess = runCatching {
-                    memberAccessDataStore.get(authState.userId)
-                }.onFailure { error ->
-                    Log.w(MemberAccessTag, "Failed to load cached supporter access", error)
-                }.getOrNull()
-                optimisticCachedAccess = cachedAccess ?: MemberAccess.None
-                emit(optimisticCachedAccess)
-
-                try {
-                    val remoteAccess = loadRemoteAccessWithRetry()
-                    val persistedAccess = runCatching {
-                        memberAccessDataStore.save(authState.userId, remoteAccess)
-                    }.onFailure { error ->
-                        Log.w(MemberAccessTag, "Failed to cache supporter access", error)
-                    }.getOrDefault(remoteAccess)
-                    optimisticCachedAccess = persistedAccess
+                if (vipUnlocked) {
+                    val vipAccess = MemberAccess.preview(MemberTier.SUPPORTER_PLUS)
+                    val persisted = runCatching {
+                        memberAccessDataStore.save(authState.userId, vipAccess)
+                    }.getOrDefault(vipAccess)
+                    optimisticCachedAccess = persisted
                     lastVerifiedUserId = authState.userId
                     lastVerifiedAtMs = SystemClock.elapsedRealtime()
-                    emit(persistedAccess)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    Log.w(MemberAccessTag, "Supporter access verification failed", error)
+                    emit(persisted)
+                } else {
+                    val cachedAccess = runCatching {
+                        memberAccessDataStore.get(authState.userId)
+                    }.onFailure { error ->
+                        Log.w(MemberAccessTag, "Failed to load cached supporter access", error)
+                    }.getOrNull()
+                    optimisticCachedAccess = cachedAccess ?: MemberAccess.None
+                    emit(optimisticCachedAccess)
+
+                    try {
+                        val remoteAccess = loadRemoteAccessWithRetry()
+                        val persistedAccess = runCatching {
+                            memberAccessDataStore.save(authState.userId, remoteAccess)
+                        }.onFailure { error ->
+                            Log.w(MemberAccessTag, "Failed to cache supporter access", error)
+                        }.getOrDefault(remoteAccess)
+                        optimisticCachedAccess = persistedAccess
+                        lastVerifiedUserId = authState.userId
+                        lastVerifiedAtMs = SystemClock.elapsedRealtime()
+                        emit(persistedAccess)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(MemberAccessTag, "Supporter access verification failed", error)
+                    }
                 }
             } else if (authState is AuthState.Loading) {
                 emit(optimisticCachedAccess)

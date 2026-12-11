@@ -103,7 +103,16 @@ class AccountViewModel @Inject constructor(
 
     init {
         observeAuthState()
+        observePlanInfo()
         observeProfileNames()
+    }
+
+    private fun observePlanInfo() {
+        viewModelScope.launch {
+            authManager.cineAuthClient.planInfo.collect { plan ->
+                _uiState.update { it.copy(planInfo = plan) }
+            }
+        }
     }
 
     private fun observeAuthState() {
@@ -119,6 +128,7 @@ class AccountViewModel @Inject constructor(
                 }
                 updateEffectiveOwnerId(state)
                 if (state is AuthState.FullAccount) {
+                    refreshAccountStatus(silent = true)
                     loadConnectedStats()
                     loadSyncOverview()
                 }
@@ -236,6 +246,89 @@ class AccountViewModel @Inject constructor(
                 }
             )
         }
+    }
+
+    fun refreshAccountStatus(silent: Boolean = false) {
+        if (_uiState.value.isRefreshingAccountStatus) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isRefreshingAccountStatus = true,
+                    referralErrorMessage = if (silent) it.referralErrorMessage else null,
+                    referralFeedbackMessage = if (silent) it.referralFeedbackMessage else null
+                )
+            }
+            val result = authManager.refreshHostAccountStatus()
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { session ->
+                        val vipLabel = if (session.vipUnlocked) {
+                            "VIP liberado (${session.resolvedMaxProfiles} perfis + Temas VIP)"
+                        } else {
+                            "Plano Padrão (${session.resolvedMaxProfiles} perfis)"
+                        }
+                        state.copy(
+                            isRefreshingAccountStatus = false,
+                            planInfo = authManager.cineAuthClient.planInfo.value,
+                            referralFeedbackMessage = if (silent) state.referralFeedbackMessage else "✓ Status sincronizado: $vipLabel",
+                            referralErrorMessage = null
+                        )
+                    },
+                    onFailure = { err ->
+                        state.copy(
+                            isRefreshingAccountStatus = false,
+                            referralErrorMessage = if (silent) state.referralErrorMessage else (err.message ?: "Não foi possível atualizar o status agora.")
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun applyReferralCode(codeInput: String) {
+        val cleanCode = codeInput.trim().uppercase()
+        if (cleanCode.length < 3) {
+            _uiState.update {
+                it.copy(
+                    referralErrorMessage = "Informe um código de indicação válido.",
+                    referralFeedbackMessage = null
+                )
+            }
+            return
+        }
+        if (_uiState.value.isApplyingReferral) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isApplyingReferral = true,
+                    referralErrorMessage = null,
+                    referralFeedbackMessage = null
+                )
+            }
+            val result = authManager.applyReferralCode(cleanCode)
+            _uiState.update { state ->
+                result.fold(
+                    onSuccess = { session ->
+                        state.copy(
+                            isApplyingReferral = false,
+                            planInfo = authManager.cineAuthClient.planInfo.value,
+                            referralErrorMessage = null,
+                            referralFeedbackMessage = "✓ Código $cleanCode aplicado! ${session.discountPercent}% OFF (${session.formattedEffectiveAmount}) + VIP (${session.resolvedMaxProfiles} perfis & Temas VIP) + Brinde liberados!"
+                        )
+                    },
+                    onFailure = { err ->
+                        state.copy(
+                            isApplyingReferral = false,
+                            referralErrorMessage = err.message ?: "Não foi possível aplicar este código de indicação."
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun clearReferralMessages() {
+        _uiState.update { it.copy(referralErrorMessage = null, referralFeedbackMessage = null) }
     }
 
     fun signOut() {

@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.screens.account
 
 import android.graphics.Bitmap
+import com.nuvio.tv.core.auth.CinePlanInfo
 import com.nuvio.tv.data.remote.supabase.SupabaseLinkedDevice
 import com.nuvio.tv.domain.model.AuthState
 
@@ -52,5 +53,10 @@ data class AccountUiState(
     val qrLoginBitmap: Bitmap? = null,
     val qrLoginStatus: String? = null,
     val qrLoginExpiresAtMillis: Long? = null,
-    val qrLoginPollIntervalSeconds: Int = 3
+    val qrLoginPollIntervalSeconds: Int = 3,
+    val planInfo: CinePlanInfo = CinePlanInfo(),
+    val isRefreshingAccountStatus: Boolean = false,
+    val isApplyingReferral: Boolean = false,
+    val referralFeedbackMessage: String? = null,
+    val referralErrorMessage: String? = null
 )

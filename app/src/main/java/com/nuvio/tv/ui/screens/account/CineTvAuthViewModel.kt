@@ -9,9 +9,11 @@ import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.auth.CineAuthClient
 import com.nuvio.tv.core.auth.CinePixPaymentResult
 import com.nuvio.tv.core.auth.CinePlanInfo
+import com.nuvio.tv.core.auth.CineReferralQuote
 import com.nuvio.tv.core.auth.CineSessionPersistence
 import com.nuvio.tv.core.auth.PersistedDeviceTrialLock
 import com.nuvio.tv.core.auth.PersistedPaymentState
+import com.nuvio.tv.core.auth.formatBrl
 import com.nuvio.tv.core.network.CineBackendConfig
 import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.sync.ProfileSyncService
@@ -41,7 +43,14 @@ enum class CineTvAuthMode {
 
 data class CineTvAuthUiState(
     val mode: CineTvAuthMode = CineTvAuthMode.PAYWALL,
-    val priceLabel: String = "R$ 29,00",
+    val planInfo: CinePlanInfo = CinePlanInfo(),
+    val quote: CineReferralQuote = CineReferralQuote(),
+    val priceLabel: String = "R$ 100,00",
+    val appliedReferralCode: String? = null,
+    val referralMessage: String? = null,
+    val isValidatingReferral: Boolean = false,
+    val upsellSelected: Boolean = false,
+    val isQuoting: Boolean = false,
     val isLoading: Boolean = false,
     val error: String? = null,
     val infoBanner: String? = null,
@@ -83,16 +92,57 @@ class CineTvAuthViewModel @Inject constructor(
         refreshRemoteInfo()
     }
 
+    private fun computeFallbackQuote(
+        plan: CinePlanInfo,
+        referralCode: String?,
+        upsellSelected: Boolean
+    ): CineReferralQuote {
+        val cleanCode = referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val hasDiscount = cleanCode != null
+        val baseAmount = if (hasDiscount) plan.discountedAmount else plan.amount
+        val upsellFree = hasDiscount && plan.upsellEnabled
+        val upsellCost = if (!hasDiscount && upsellSelected && plan.upsellEnabled) plan.upsell.amount else 0.0
+        val total = baseAmount + upsellCost
+        return CineReferralQuote(
+            anchorAmount = plan.amount,
+            formattedAnchorAmount = plan.formattedPrice,
+            baseAmount = baseAmount,
+            formattedBaseAmount = formatBrl(baseAmount),
+            discountPercent = if (hasDiscount) plan.discountPercent else 0,
+            hasDiscount = hasDiscount,
+            appliedCode = cleanCode,
+            upsellSelected = upsellFree || (upsellSelected && plan.upsellEnabled),
+            upsellIncludedFree = upsellFree,
+            upsellId = if (plan.upsellEnabled && (upsellFree || upsellSelected)) plan.upsell.id else null,
+            upsellAmount = upsellCost,
+            formattedUpsellAmount = formatBrl(upsellCost),
+            totalAmount = total,
+            formattedTotalAmount = formatBrl(total)
+        )
+    }
+
     private fun restorePersistedState() {
         val paymentState = CineSessionPersistence.loadPaymentState()
         val trialLock = authManager.refreshDeviceTrialLock()
         val lockedEmail = trialLock?.boundTrialEmail?.takeIf { it.isNotBlank() && !trialLock.isPaidUpgraded }
         val trialExpired = trialLock?.isTrialExpired == true && !trialLock.isPaidUpgraded
         val verifiedEmail = paymentState?.verifiedPaidEmail?.takeIf { it.isNotBlank() }
+        val restoredCode = paymentState?.appliedReferralCode?.takeIf { it.isNotBlank() }
+            ?: trialLock?.referredByCode?.takeIf { it.isNotBlank() }
+        val restoredUpsell = paymentState?.upsellSelected ?: false
+        val currentPlan = cineAuthClient.planInfo.value
 
         _uiState.update {
             it.copy(
                 mode = if (verifiedEmail != null) CineTvAuthMode.AUTH_FORM else CineTvAuthMode.PAYWALL,
+                planInfo = currentPlan,
+                quote = computeFallbackQuote(currentPlan, restoredCode, restoredUpsell),
+                priceLabel = currentPlan.formattedPrice,
+                appliedReferralCode = restoredCode,
+                referralMessage = restoredCode?.let { code ->
+                    "Código $code aplicado (${currentPlan.discountPercent}% OFF + VIP + Brinde Grátis)"
+                },
+                upsellSelected = restoredUpsell,
                 isSignUp = if (verifiedEmail != null) paymentState.isSignUpMode else true,
                 verifiedPaidEmail = verifiedEmail,
                 lockedTrialEmail = lockedEmail,
@@ -108,18 +158,46 @@ class CineTvAuthViewModel @Inject constructor(
     private fun observePlanAndLocks() {
         viewModelScope.launch {
             cineAuthClient.planInfo.collect { plan: CinePlanInfo ->
-                _uiState.update { it.copy(priceLabel = plan.formattedPrice) }
+                _uiState.update { state ->
+                    val nextQuote = computeFallbackQuote(plan, state.appliedReferralCode, state.upsellSelected)
+                    state.copy(
+                        planInfo = plan,
+                        priceLabel = plan.formattedPrice,
+                        quote = if (state.quote.appliedCode == state.appliedReferralCode && state.quote.totalAmount > 0.0 && state.appliedReferralCode != null) {
+                            state.quote
+                        } else {
+                            nextQuote
+                        }
+                    )
+                }
             }
         }
         viewModelScope.launch {
             authManager.deviceTrialLock.collect { lock: PersistedDeviceTrialLock? ->
                 val lockedEmail = lock?.boundTrialEmail?.takeIf { it.isNotBlank() && !lock.isPaidUpgraded }
                 val trialExpired = lock?.isTrialExpired == true && !lock.isPaidUpgraded
-                _uiState.update {
-                    it.copy(
+                val serverRef = lock?.referredByCode?.takeIf { it.isNotBlank() }
+                val shouldAdoptRef = serverRef != null && _uiState.value.appliedReferralCode.isNullOrBlank()
+                _uiState.update { state ->
+                    val nextCode = if (shouldAdoptRef) serverRef else state.appliedReferralCode
+                    state.copy(
                         lockedTrialEmail = lockedEmail,
-                        isTrialExpired = trialExpired
+                        isTrialExpired = trialExpired,
+                        appliedReferralCode = nextCode,
+                        referralMessage = if (shouldAdoptRef) {
+                            "Código $serverRef vinculado ao seu aparelho (${state.planInfo.discountPercent}% OFF + VIP + Brinde)"
+                        } else {
+                            state.referralMessage
+                        },
+                        quote = if (shouldAdoptRef) {
+                            computeFallbackQuote(state.planInfo, nextCode, state.upsellSelected)
+                        } else {
+                            state.quote
+                        }
                     )
+                }
+                if (shouldAdoptRef) {
+                    refreshQuoteInternal()
                 }
             }
         }
@@ -135,7 +213,148 @@ class CineTvAuthViewModel @Inject constructor(
     fun refreshRemoteInfo() {
         viewModelScope.launch {
             cineAuthClient.refreshPlanInfo()
-            authManager.syncDeviceTrialFromServer()
+            val lock = authManager.syncDeviceTrialFromServer()
+            val serverRef = lock?.referredByCode?.takeIf { it.isNotBlank() }
+            if (serverRef != null && _uiState.value.appliedReferralCode.isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(
+                        appliedReferralCode = serverRef,
+                        referralMessage = "Código $serverRef ativo (${it.planInfo.discountPercent}% OFF + VIP + Brinde Grátis)"
+                    )
+                }
+            }
+            refreshQuoteInternal()
+        }
+    }
+
+    fun refreshQuote(emailOverride: String? = null) {
+        viewModelScope.launch {
+            refreshQuoteInternal(emailOverride)
+        }
+    }
+
+    private suspend fun refreshQuoteInternal(emailOverride: String? = null) {
+        val snapshot = _uiState.value
+        val hasCode = !snapshot.appliedReferralCode.isNullOrBlank()
+        val effectiveUpsell = snapshot.planInfo.upsellEnabled && (hasCode || snapshot.upsellSelected)
+        _uiState.update { it.copy(isQuoting = true) }
+        val result = cineAuthClient.fetchReferralQuote(
+            referralCode = snapshot.appliedReferralCode,
+            upsellSelected = effectiveUpsell,
+            email = emailOverride?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                ?: snapshot.lockedTrialEmail
+                ?: snapshot.confirmedPaidEmail
+        )
+        result.fold(
+            onSuccess = { quote ->
+                _uiState.update { state ->
+                    val plan = cineAuthClient.planInfo.value
+                    state.copy(
+                        isQuoting = false,
+                        planInfo = plan,
+                        priceLabel = plan.formattedPrice,
+                        quote = quote,
+                        appliedReferralCode = quote.appliedCode ?: state.appliedReferralCode.takeIf { quote.hasDiscount }
+                    )
+                }
+                if (_uiState.value.mode == CineTvAuthMode.QR_CHECKOUT) {
+                    regenerateCheckoutQrWithCurrentState()
+                }
+            },
+            onFailure = {
+                _uiState.update { state ->
+                    val plan = cineAuthClient.planInfo.value
+                    state.copy(
+                        isQuoting = false,
+                        planInfo = plan,
+                        quote = computeFallbackQuote(plan, state.appliedReferralCode, state.upsellSelected)
+                    )
+                }
+            }
+        )
+    }
+
+    fun validateReferralCode(codeInput: String, emailInput: String? = null) {
+        val cleanCode = codeInput.trim().uppercase()
+        if (cleanCode.length < 3) {
+            _uiState.update { it.copy(error = "Informe um código de indicação válido.") }
+            return
+        }
+        val state = _uiState.value
+        val emailToSend = (state.lockedTrialEmail ?: emailInput)?.trim()?.lowercase()?.takeIf { it.contains("@") }
+        _uiState.update { it.copy(isValidatingReferral = true, error = null) }
+        viewModelScope.launch {
+            val result = cineAuthClient.validateReferralCode(cleanCode, emailToSend)
+            result.fold(
+                onSuccess = { validated ->
+                    val currentPlan = cineAuthClient.planInfo.value
+                    val nextUpsellSelected = if (currentPlan.upsellEnabled) true else _uiState.value.upsellSelected
+                    val fallbackQuote = validated.quote ?: computeFallbackQuote(
+                        currentPlan,
+                        validated.code,
+                        nextUpsellSelected
+                    )
+                    _uiState.update { s ->
+                        s.copy(
+                            isValidatingReferral = false,
+                            planInfo = currentPlan,
+                            priceLabel = currentPlan.formattedPrice,
+                            appliedReferralCode = validated.code,
+                            upsellSelected = nextUpsellSelected,
+                            quote = fallbackQuote,
+                            referralMessage = validated.message
+                                ?: "✓ Código ${validated.code} aplicado: ${validated.discountPercent}% OFF (${currentPlan.formattedDiscountedPrice}) + VIP + Brinde Grátis!",
+                            error = null
+                        )
+                    }
+                    persistPaymentState()
+                    refreshQuoteInternal(emailToSend)
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isValidatingReferral = false,
+                            error = err.message ?: "Código de indicação inválido ou expirado."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearReferralCode() {
+        _uiState.update { state ->
+            val resetUpsell = false
+            state.copy(
+                appliedReferralCode = null,
+                referralMessage = null,
+                upsellSelected = resetUpsell,
+                error = null,
+                quote = computeFallbackQuote(state.planInfo, null, resetUpsell)
+            )
+        }
+        persistPaymentState()
+        viewModelScope.launch {
+            refreshQuoteInternal()
+        }
+    }
+
+    fun setUpsellSelected(selected: Boolean) {
+        val state = _uiState.value
+        if (!state.planInfo.upsellEnabled) return
+        if (state.quote.hasDiscount || !state.appliedReferralCode.isNullOrBlank()) {
+            return
+        }
+        _uiState.update { s ->
+            s.copy(
+                upsellSelected = selected,
+                error = null,
+                quote = computeFallbackQuote(s.planInfo, null, selected)
+            )
+        }
+        persistPaymentState()
+        viewModelScope.launch {
+            refreshQuoteInternal()
         }
     }
 
@@ -186,7 +405,7 @@ class CineTvAuthViewModel @Inject constructor(
         if (current.isTrialExpired && !current.lockedTrialEmail.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
-                    error = "Os 20 dias do Teste Grátis (${current.lockedTrialEmail}) já terminaram! Pague ${current.priceLabel} via PIX usando obrigatoriamente o Gmail ${current.lockedTrialEmail}."
+                    error = "Os 20 dias do Teste Grátis (${current.lockedTrialEmail}) já terminaram! Pague ${current.quote.formattedTotalAmount} via PIX usando obrigatoriamente o Gmail ${current.lockedTrialEmail}."
                 )
             }
             return
@@ -203,18 +422,59 @@ class CineTvAuthViewModel @Inject constructor(
         }
     }
 
+    private fun buildCheckoutWebUrl(
+        sessionId: String,
+        lockedEmail: String?,
+        referralCode: String?,
+        upsellSelected: Boolean
+    ): String = buildString {
+        append("${CineBackendConfig.checkoutUrl}?session=$sessionId")
+        if (!lockedEmail.isNullOrBlank()) {
+            append("&email=${URLEncoder.encode(lockedEmail, "UTF-8")}&lockEmail=1")
+        }
+        if (!referralCode.isNullOrBlank()) {
+            append("&code=${URLEncoder.encode(referralCode.trim().uppercase(), "UTF-8")}")
+        }
+        if (upsellSelected) {
+            append("&upsell=1")
+        }
+    }
+
+    private fun regenerateCheckoutQrWithCurrentState() {
+        val state = _uiState.value
+        val sessionId = state.checkoutSessionId ?: return
+        val checkoutUrl = buildCheckoutWebUrl(
+            sessionId = sessionId,
+            lockedEmail = state.lockedTrialEmail,
+            referralCode = state.appliedReferralCode,
+            upsellSelected = state.planInfo.upsellEnabled && (state.quote.hasDiscount || state.upsellSelected)
+        )
+        if (checkoutUrl == state.checkoutUrl) return
+        _uiState.update {
+            it.copy(
+                checkoutUrl = checkoutUrl,
+                infoBanner = "Escaneie o QR Code com seu celular para pagar ${state.quote.formattedTotalAmount} via PIX. A TV libera automaticamente!"
+            )
+        }
+        viewModelScope.launch {
+            val qrBitmap = withContext(Dispatchers.Default) {
+                runCatching { QrCodeGenerator.generate(checkoutUrl, 440, margin = 1) }.getOrNull()
+            }
+            _uiState.update { it.copy(checkoutQrBitmap = qrBitmap) }
+        }
+    }
+
     fun startQrCheckout() {
         stopAllPolling()
         authManager.clearCineAuthError()
+        val state = _uiState.value
         val sessionId = "chk_${UUID.randomUUID()}"
-        val lockedEmail = _uiState.value.lockedTrialEmail
-        val checkoutUrl = buildString {
-            append("${CineBackendConfig.checkoutUrl}?session=$sessionId")
-            if (!lockedEmail.isNullOrBlank()) {
-                val enc = URLEncoder.encode(lockedEmail, "UTF-8")
-                append("&email=$enc&lockEmail=1")
-            }
-        }
+        val checkoutUrl = buildCheckoutWebUrl(
+            sessionId = sessionId,
+            lockedEmail = state.lockedTrialEmail,
+            referralCode = state.appliedReferralCode,
+            upsellSelected = state.planInfo.upsellEnabled && (state.quote.hasDiscount || state.upsellSelected)
+        )
         _uiState.update {
             it.copy(
                 mode = CineTvAuthMode.QR_CHECKOUT,
@@ -227,7 +487,7 @@ class CineTvAuthViewModel @Inject constructor(
                 verifiedPaidEmail = null,
                 isTrialFlow = false,
                 error = null,
-                infoBanner = "Escaneie o QR Code com seu celular para pagar ${it.priceLabel} via PIX Mercado Pago. A TV libera automaticamente!"
+                infoBanner = "Escaneie o QR Code com seu celular para pagar ${it.quote.formattedTotalAmount} via PIX Mercado Pago. A TV libera automaticamente!"
             )
         }
         persistPaymentState()
@@ -240,6 +500,7 @@ class CineTvAuthViewModel @Inject constructor(
         }
 
         startSessionPolling(sessionId)
+        refreshQuote()
     }
 
     fun openInlinePixMode() {
@@ -255,11 +516,13 @@ class CineTvAuthViewModel @Inject constructor(
                 isLoading = false
             )
         }
+        refreshQuote()
     }
 
     fun generateInlinePix(name: String, email: String, phone: String) {
+        val state = _uiState.value
         val cleanName = name.trim()
-        val lockedEmail = _uiState.value.lockedTrialEmail
+        val lockedEmail = state.lockedTrialEmail
         val cleanEmail = (lockedEmail ?: email).trim().lowercase()
         val cleanPhone = phone.trim()
 
@@ -276,6 +539,9 @@ class CineTvAuthViewModel @Inject constructor(
             return
         }
 
+        val cleanReferral = state.appliedReferralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val sendUpsellSelected = state.planInfo.upsellEnabled && (cleanReferral != null || state.upsellSelected)
+
         stopAllPolling()
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
@@ -285,19 +551,22 @@ class CineTvAuthViewModel @Inject constructor(
                 email = cleanEmail,
                 phone = cleanPhone,
                 sessionId = sessionId,
-                lockedTrialEmail = lockedEmail
+                lockedTrialEmail = lockedEmail,
+                referralCode = cleanReferral,
+                upsellSelected = sendUpsellSelected
             )
             result.fold(
                 onSuccess = { payment ->
                     val qrBitmap = withContext(Dispatchers.Default) {
                         decodePixQrBitmap(payment)
                     }
+                    val amountText = formatBrl(payment.amount)
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             inlinePixPayment = payment,
                             inlinePixQrBitmap = qrBitmap,
-                            infoBanner = "Escaneie o QR Code PIX no app do seu banco para pagar ${it.priceLabel}. A liberação é automática!"
+                            infoBanner = "Escaneie o QR Code PIX no app do seu banco para pagar $amountText. A liberação é automática!"
                         )
                     }
                     startInlinePixPolling(payment)
@@ -351,7 +620,7 @@ class CineTvAuthViewModel @Inject constructor(
                     } else {
                         _uiState.update {
                             it.copy(
-                                error = "Pagamento PIX de ${_uiState.value.priceLabel} ainda não confirmado para ${info.email}. Conclua o PIX no celular e tente novamente."
+                                error = "Pagamento PIX de ${_uiState.value.quote.formattedTotalAmount} ainda não confirmado para ${info.email}. Conclua o PIX no celular e tente novamente."
                             )
                         }
                     }
@@ -421,7 +690,12 @@ class CineTvAuthViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             val result = if (state.isSignUp) {
-                authManager.signUpWithCineUltimate(cleanEmail, password, isTrial = state.isTrialFlow)
+                authManager.signUpWithCineUltimate(
+                    email = cleanEmail,
+                    password = password,
+                    isTrial = state.isTrialFlow,
+                    referralCode = state.appliedReferralCode
+                )
             } else {
                 authManager.signInWithCineUltimate(cleanEmail, password)
             }
@@ -494,7 +768,7 @@ class CineTvAuthViewModel @Inject constructor(
                 isCheckingPayment = false,
                 error = null,
                 infoBanner = if (nextSignUpMode) {
-                    "✓ PIX de ${it.priceLabel} aprovado! Crie uma senha para sua Conta Principal ($cleanEmail)."
+                    "✓ PIX aprovado! Crie uma senha para sua Conta Principal ($cleanEmail)."
                 } else {
                     "✓ PIX aprovado para $cleanEmail! Entre com sua senha cadastrada."
                 }
@@ -512,7 +786,9 @@ class CineTvAuthViewModel @Inject constructor(
                 confirmedPaidHasAccount = s.confirmedPaidHasAccount,
                 confirmedPaymentId = s.confirmedPaymentId,
                 verifiedPaidEmail = s.verifiedPaidEmail,
-                isSignUpMode = s.isSignUp
+                isSignUpMode = s.isSignUp,
+                appliedReferralCode = s.appliedReferralCode,
+                upsellSelected = s.upsellSelected
             )
         )
     }

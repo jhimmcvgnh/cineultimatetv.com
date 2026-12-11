@@ -36,7 +36,8 @@ data class ThemeSettingsUiState(
     val amoledMode: Boolean = false,
     val amoledSurfacesMode: Boolean = false,
     val settingsUiStyle: SettingsUiStyle = SettingsUiStyle.CLASSIC,
-    val availableSettingsUiStyles: List<SettingsUiStyle> = SettingsUiStyle.entries.toList()
+    val availableSettingsUiStyles: List<SettingsUiStyle> = SettingsUiStyle.entries.toList(),
+    val isVipUnlocked: Boolean = false
 )
 
 sealed class ThemeSettingsEvent {
@@ -92,7 +93,8 @@ class ThemeSettingsViewModel @Inject constructor(
                             selectedTheme = selection.theme ?: AppTheme.WHITE,
                             customThemeColors = selection.customColors,
                             customThemeGradientEnabled = gradientEnabled,
-                            availableThemes = availableThemes
+                            availableThemes = availableThemes,
+                            isVipUnlocked = gradientEnabled
                         )
                     }
                 }

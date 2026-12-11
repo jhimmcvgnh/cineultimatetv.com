@@ -42,7 +42,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -59,13 +58,20 @@ import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
-import com.nuvio.tv.ui.theme.NuvioTheme
-import com.nuvio.tv.ui.theme.ThemeColors
-import com.nuvio.tv.ui.theme.accentBrush
 import com.nuvio.tv.updater.UpdateUiState
 import com.nuvio.tv.updater.model.AppUpdate
 
 private const val AUTO_DISMISS_MS = 20_000
+private val BannerWhiteBg = Color(0xFFFFFFFF)
+private val BannerDarkInk = Color(0xFF0F172A)
+private val BannerMutedInk = Color(0xFF475569)
+private val BannerDividerColor = Color(0xFFE2E8F0)
+private val BannerProgressTint = Color(0xFFDBEAFE)
+private val BannerErrorInk = Color(0xFFB91C1C)
+private val BannerSuccessGreen = Color(0xFF16A34A)
+private val BannerFocusBlue = Color(0xFF2563EB)
+private val BannerIconBg = Color(0xFFF1F5F9)
+private val BannerActionFocused = Color(0xFF1E293B)
 
 @Composable
 internal fun UpdateBanner(
@@ -86,13 +92,6 @@ internal fun UpdateBanner(
         animationSpec = tween(durationMillis = 180),
         label = "updateBannerProgress"
     )
-    val containerColor = NuvioTheme.colors.BackgroundElevated
-    // A light accent (White, Graphite, Gold, ...) washes out the light title on a solid fill, and its dark
-    // on-accent text is unreadable on the banner until the fill reaches it. Tint instead, as White always did.
-    val lightAccent = NuvioTheme.colors.OnSecondary.luminance() < 0.5f
-    val progressBrush = ThemeColors.getColorPalette(NuvioTheme.currentTheme).accentBrush()
-    val progressAlpha = if (lightAccent) 0.18f else 1f
-    val dividerColor = NuvioTheme.colors.Border
     var bannerHasFocus by remember { mutableStateOf(false) }
     val subtitle = when {
         isInstalledUpdate -> stringResource(R.string.update_installed_automatically)
@@ -114,16 +113,15 @@ internal fun UpdateBanner(
         modifier = Modifier
             .fillMaxWidth()
             .drawBehind {
-                drawRect(containerColor)
+                drawRect(BannerWhiteBg)
                 if (progress > 0f) {
                     drawRect(
-                        brush = progressBrush,
-                        alpha = progressAlpha,
+                        color = BannerProgressTint,
                         size = Size(width = size.width * progress, height = size.height)
                     )
                 }
                 drawRect(
-                    color = dividerColor,
+                    color = BannerDividerColor,
                     topLeft = Offset(0f, size.height - 1.dp.toPx()),
                     size = Size(width = size.width, height = 1.dp.toPx())
                 )
@@ -139,11 +137,10 @@ internal fun UpdateBanner(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (isInstalledUpdate) {
-                // Same success green in every theme, with a white check on top.
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .background(NuvioTheme.colors.Success, CircleShape),
+                        .background(BannerSuccessGreen, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -157,7 +154,7 @@ internal fun UpdateBanner(
                 Icon(
                     imageVector = Icons.Default.CloudDownload,
                     contentDescription = null,
-                    tint = NuvioTheme.colors.TextPrimary,
+                    tint = BannerDarkInk,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -171,8 +168,8 @@ internal fun UpdateBanner(
                     style = MaterialTheme.typography.titleMedium.copy(
                         textDirection = TextDirection.Ltr
                     ),
-                    color = NuvioTheme.colors.TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
+                    color = BannerDarkInk,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -180,10 +177,9 @@ internal fun UpdateBanner(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = when {
-                        state.errorMessage != null -> NuvioTheme.colors.Error
-                        state.isDownloading && lightAccent -> NuvioTheme.colors.TextPrimary
-                        state.isDownloading -> NuvioTheme.colors.OnSecondary
-                        else -> NuvioTheme.colors.TextSecondary
+                        state.errorMessage != null -> BannerErrorInk
+                        state.isDownloading -> BannerDarkInk
+                        else -> BannerMutedInk
                     },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -211,22 +207,31 @@ internal fun UpdateBanner(
                         state.downloadedApkPath != null ||
                         state.isUpdateAvailable,
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.Secondary,
-                        focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
-                        contentColor = NuvioTheme.colors.OnSecondary,
-                        focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
+                        containerColor = BannerDarkInk,
+                        focusedContainerColor = BannerActionFocused,
+                        contentColor = Color.White,
+                        focusedContentColor = Color.White,
+                        disabledContainerColor = BannerDarkInk.copy(alpha = 0.45f),
+                        disabledContentColor = Color.White.copy(alpha = 0.7f)
+                    ),
+                    border = ButtonDefaults.border(
+                        focusedBorder = Border(
+                            border = BorderStroke(2.dp, BannerFocusBlue),
+                            shape = RoundedCornerShape(50)
+                        )
                     ),
                     shape = ButtonDefaults.shape(RoundedCornerShape(50)),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                    scale = ButtonDefaults.scale(focusedScale = 1.04f),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = when {
                             state.isDownloading -> stringResource(R.string.update_downloading_ellipsis)
                             state.downloadedApkPath != null -> stringResource(R.string.update_install)
                             state.errorMessage != null -> stringResource(R.string.action_retry)
-                            else -> stringResource(R.string.update_download)
+                            else -> stringResource(R.string.update_action_update)
                         },
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -269,7 +274,6 @@ private fun AutoDismissCloseButton(paused: Boolean, onDismiss: () -> Unit) {
             currentOnDismiss()
         }
     }
-    val ringColor = NuvioTheme.colors.TextSecondary
     Box(
         modifier = Modifier
             .size(44.dp)
@@ -285,7 +289,7 @@ private fun AutoDismissCloseButton(paused: Boolean, onDismiss: () -> Unit) {
         if (!closeFocused) Canvas(modifier = Modifier.matchParentSize()) {
             val stroke = 3.dp.toPx()
             drawArc(
-                color = ringColor,
+                color = BannerMutedInk,
                 startAngle = -90f,
                 sweepAngle = 360f * remaining.value,
                 useCenter = false,
@@ -309,18 +313,21 @@ private fun UpdateBannerIconButton(
         enabled = enabled,
         modifier = Modifier.size(44.dp),
         colors = IconButtonDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
-            contentColor = NuvioTheme.colors.TextPrimary,
-            focusedContentColor = NuvioTheme.colors.OnSecondary
+            containerColor = BannerIconBg,
+            focusedContainerColor = BannerDarkInk,
+            contentColor = BannerDarkInk,
+            focusedContentColor = Color.White,
+            disabledContainerColor = BannerIconBg.copy(alpha = 0.6f),
+            disabledContentColor = BannerMutedInk.copy(alpha = 0.45f)
         ),
         border = IconButtonDefaults.border(
             focusedBorder = Border(
-                border = BorderStroke(2.dp, NuvioTheme.colors.FocusRing),
+                border = BorderStroke(2.dp, BannerFocusBlue),
                 shape = CircleShape
             )
         ),
-        shape = IconButtonDefaults.shape(shape = CircleShape)
+        shape = IconButtonDefaults.shape(shape = CircleShape),
+        scale = IconButtonDefaults.scale(focusedScale = 1.06f)
     ) {
         Icon(
             imageVector = icon,
