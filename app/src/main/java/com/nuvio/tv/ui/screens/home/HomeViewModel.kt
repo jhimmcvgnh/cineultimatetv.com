@@ -97,13 +97,13 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     companion object {
         internal const val TAG = "HomeViewModel"
-        internal const val STARTUP_GRACE_PERIOD_MS = 1_500L
-        internal const val CONTINUE_WATCHING_ENRICHMENT_GRACE_PERIOD_MS = 1_000L
+        internal const val STARTUP_GRACE_PERIOD_MS = 900L
+        internal const val CONTINUE_WATCHING_ENRICHMENT_GRACE_PERIOD_MS = 600L
         private const val CONTINUE_WATCHING_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
         private const val MAX_RECENT_PROGRESS_ITEMS = 300
         private const val MAX_NEXT_UP_LOOKUPS = 24
         private const val MAX_NEXT_UP_CONCURRENCY = 4
-        private const val MAX_CATALOG_LOAD_CONCURRENCY = 3
+        private const val MAX_CATALOG_LOAD_CONCURRENCY = 5
 
         /** How long a home catalog is left alone before a return to Home re-requests it. */
         private const val HOME_CATALOG_REFRESH_TTL_MS = 15L * 60L * 1000L
@@ -701,7 +701,10 @@ class HomeViewModel @Inject constructor(
                 episode = event.episode,
                 isNextUp = event.isNextUp
             )
-            HomeEvent.OnRetry -> viewModelScope.launch { loadAllCatalogs(addonsCache, forceReload = true) }
+            HomeEvent.OnRetry -> viewModelScope.launch {
+                catalogRepository.clearMemoryCache()
+                loadAllCatalogs(addonsCache, forceReload = true)
+            }
         }
     }
 
@@ -854,6 +857,7 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             startupSyncService.manualAddonRefreshes.collect {
                 if (addonsCache.isEmpty()) return@collect
+                catalogRepository.clearMemoryCache()
                 lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
                 refreshVisibleCatalogsPipeline(requestedByUser = true)
             }
@@ -881,18 +885,16 @@ class HomeViewModel @Inject constructor(
         catalogUpdateJob?.cancel()
         catalogUpdateJob = viewModelScope.launch {
             val debounceMs = when {
-                // First render: use a moderate debounce so near-simultaneous
-                // catalog arrivals are batched into a single heavy update pass.
+                // First render: flush fast so initial catalogs render immediately.
                 !hasRenderedFirstCatalog && hasAnyCatalogRows() -> {
                     hasRenderedFirstCatalog = true
-                    150L
+                    30L
                 }
-                // During bulk loading, batch aggressively — placeholders are
-                // already visible so the user won't notice the delay.
-                pendingCatalogLoads > 8 -> 300L
-                pendingCatalogLoads > 3 -> 250L
-                pendingCatalogLoads > 0 -> 200L
-                else -> 80L
+                // During bulk loading, batch moderately to avoid churn.
+                pendingCatalogLoads > 8 -> 150L
+                pendingCatalogLoads > 3 -> 120L
+                pendingCatalogLoads > 0 -> 90L
+                else -> 50L
             }
             delay(debounceMs)
             updateCatalogRows()

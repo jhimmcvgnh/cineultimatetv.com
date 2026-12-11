@@ -12,6 +12,7 @@ import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.repository.AddonRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -128,6 +129,7 @@ class AddonRepositoryImpl(
     private val gson = Gson()
     private val manifestCache = mutableMapOf<String, Addon>()
     private val manifestCacheLock = Any()
+    private val manifestCacheLoaded = CompletableDeferred<Unit>()
     private val manifestCacheRevision = MutableStateFlow(0L)
     @Volatile
     private var lastManifestRefreshAttemptTime = 0L
@@ -208,6 +210,8 @@ class AddonRepositoryImpl(
             Log.d(TAG, "Loaded ${cached.size} cached manifests from disk")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load manifest cache from disk", e)
+        } finally {
+            manifestCacheLoaded.complete(Unit)
         }
     }
 
@@ -233,6 +237,7 @@ class AddonRepositoryImpl(
         ) { urls, names, enabledStates, _ -> Triple(urls, names, enabledStates) }
         .flatMapLatest { (urls, userNames, enabledStates) ->
             flow {
+                manifestCacheLoaded.await()
                 if (urls.isEmpty()) {
                     emit(emptyList())
                     return@flow

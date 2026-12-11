@@ -26,7 +26,14 @@ object CineAuthStorage {
     fun initialize(context: Context) {
         val appContext = context.applicationContext ?: context
         preferences = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        paymentPreferences = appContext.getSharedPreferences(PAYMENT_PREFS_NAME, Context.MODE_PRIVATE)
+        val payPrefs = appContext.getSharedPreferences(PAYMENT_PREFS_NAME, Context.MODE_PRIVATE)
+        paymentPreferences = payPrefs
+
+        val existing = payPrefs.getString(KEY_DEVICE_FINGERPRINT, null)?.trim()?.takeIf { it.isNotBlank() }
+        if (existing != null) {
+            cachedDeviceFingerprint = existing
+            return
+        }
 
         val androidId = runCatching {
             Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID)
@@ -36,9 +43,7 @@ object CineAuthStorage {
             if (androidId.isNotBlank() && androidId != "9774d56d682e549c") {
                 append("aid:").append(androidId)
             } else {
-                val savedFallback = paymentPreferences?.getString(KEY_DEVICE_FINGERPRINT, null)
-                    ?: UUID.randomUUID().toString()
-                append("fb:").append(savedFallback)
+                append("fb:").append(UUID.randomUUID().toString())
             }
             append("|b:").append(Build.BOARD.orEmpty())
             append("|br:").append(Build.BRAND.orEmpty())
@@ -46,9 +51,9 @@ object CineAuthStorage {
             append("|hw:").append(Build.HARDWARE.orEmpty())
             append("|m:").append(Build.MODEL.orEmpty())
         }
-        val hashed = sha256Hex(hwRaw)
-        cachedDeviceFingerprint = "and_$hashed"
-        paymentPreferences?.edit()?.putString(KEY_DEVICE_FINGERPRINT, cachedDeviceFingerprint)?.apply()
+        val computed = "and_${sha256Hex(hwRaw)}"
+        cachedDeviceFingerprint = computed
+        payPrefs.edit().putString(KEY_DEVICE_FINGERPRINT, computed).apply()
     }
 
     fun loadValue(key: String): String? =

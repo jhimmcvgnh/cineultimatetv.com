@@ -47,7 +47,9 @@ internal fun HomeViewModel.observeCollectionsPipeline() {
     viewModelScope.launch {
         collectionsDataStore.collections
             .distinctUntilChanged()
-            .debounce(300)
+            .debounce {
+                if (_uiState.value.layoutPreferencesReady) 200L else 0L
+            }
             .collectLatest { collections ->
                 // Deduplicate by collection ID (keep last occurrence) to prevent
                 // duplicate LazyColumn keys when users import overlapping collections.
@@ -350,7 +352,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         // reasonable window, even if not all catalogs have completed yet.
         if (eagerCatalogs.size > 1) {
             viewModelScope.launch {
-                delay(800L)
+                delay(450L)
                 if (pendingCatalogLoads > 0 && hasAnyCatalogRows()) {
                     Log.d(HomeViewModel.TAG, "Safety flush: pending=$pendingCatalogLoads — forcing UI update")
                     scheduleUpdateCatalogRows()

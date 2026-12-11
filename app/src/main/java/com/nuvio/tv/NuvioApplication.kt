@@ -102,10 +102,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         val imageOkHttpClient by lazy {
             val imageDispatcher = okhttp3.Dispatcher().apply {
-                maxRequests = 32
+                maxRequests = 40
                 maxRequestsPerHost = 16
             }
             OkHttpClient.Builder()
+                .connectionPool(okhttp3.ConnectionPool(24, 5, TimeUnit.MINUTES))
                 .dispatcher(imageDispatcher)
                 .dns(IPv4FirstDns())
                 .socketFactory(NoDelaySocketFactory)
@@ -186,7 +187,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             .precision(coil3.size.Precision.INEXACT)
             .allowHardware(false)
             .allowRgb565(imagePerformancePreferences.rgb565Enabled)
-            .bitmapFactoryMaxParallelism(4)
+            .bitmapFactoryMaxParallelism(Runtime.getRuntime().availableProcessors().coerceIn(4, 6))
             .build()
     }
 }

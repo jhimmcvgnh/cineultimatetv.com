@@ -548,26 +548,33 @@ class StartupSyncService @Inject constructor(
         profileSyncService.pullFromRemote().getOrElse { throw it }
         Log.d(TAG, "Pulled profiles from remote")
 
-        if (includeProfileSettings) {
-            profileSettingsSyncService.pullCurrentProfileFromRemote()
-                .onSuccess { applied ->
-                    Log.d(TAG, "Profile settings blob pull completed for profile $profileId (applied=$applied)")
-                }
-                .onFailure { e ->
-                    Log.e(TAG, "Failed to pull profile settings blob, keeping local settings", e)
-                }
-        }
-
-        providerCredentialSyncService.syncFromRemote(profileId)
-            .onSuccess { applied ->
-                Log.d(TAG, "Provider credential sync completed for profile $profileId applied=$applied")
-            }
-            .onFailure { error ->
-                Log.e(TAG, "Failed to sync provider credentials, keeping local credentials", error)
-            }
-
         coroutineScope {
+            val profileSettingsJob = if (includeProfileSettings) {
+                async {
+                    profileSettingsSyncService.pullCurrentProfileFromRemote()
+                        .onSuccess { applied ->
+                            Log.d(TAG, "Profile settings blob pull completed for profile $profileId (applied=$applied)")
+                        }
+                        .onFailure { e ->
+                            Log.e(TAG, "Failed to pull profile settings blob, keeping local settings", e)
+                        }
+                }
+            } else {
+                null
+            }
+
+            val providerCredentialJob = async {
+                providerCredentialSyncService.syncFromRemote(profileId)
+                    .onSuccess { applied ->
+                        Log.d(TAG, "Provider credential sync completed for profile $profileId applied=$applied")
+                    }
+                    .onFailure { error ->
+                        Log.e(TAG, "Failed to sync provider credentials, keeping local credentials", error)
+                    }
+            }
+
             val libraryJob = async {
+                providerCredentialJob.await()
                 val isTrackingLibrary = libraryRepository.sourceMode.first() != LibrarySourceMode.LOCAL
                 if (!isTrackingLibrary) {
                     libraryRepository.isSyncingFromRemote = true
@@ -637,6 +644,7 @@ class StartupSyncService @Inject constructor(
             addonJob.await()
             collectionJob.await()
             homeCatalogJob.await()
+            profileSettingsJob?.await()
             libraryJob.await()
         }
     }

@@ -201,7 +201,9 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             )
         }
             .distinctUntilChanged()
-            .debounce(300)
+            .debounce {
+                if (_uiState.value.layoutPreferencesReady) 180L else 0L
+            }
             .collectLatest { prefs ->
                 val effectivePosterLabelsEnabled = if (prefs.layout == HomeLayout.MODERN) {
                     false
@@ -352,10 +354,11 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     && old.catalogRows.size == new.catalogRows.size
             }
             .debounce {
-                // Use a longer debounce while catalogs are still loading to
-                // avoid repeated expensive presentation builds during the
-                // initial burst of catalog arrivals.
-                if (catalogsLoadInProgress) 300L else 80L
+                when {
+                    _modernHomePresentation.value.rows.list.isEmpty() -> 0L
+                    catalogsLoadInProgress -> 160L
+                    else -> 60L
+                }
             }
             .collectLatest { input ->
                 val shouldWarmStart = _modernHomePresentation.value.rows.list.isEmpty()

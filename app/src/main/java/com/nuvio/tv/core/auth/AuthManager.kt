@@ -27,6 +27,8 @@ import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.ServerResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.Json
@@ -56,6 +58,7 @@ import javax.inject.Singleton
 import javax.net.ssl.SSLException
 
 private const val TAG = "AuthManager"
+private const val ENTITLEMENT_REVALIDATE_COOLDOWN_MS = 45_000L
 private const val AUTH_ENDPOINT_SIGNUP = "/auth/v1/signup"
 private const val AUTH_ENDPOINT_PASSWORD = "/auth/v1/token?grant_type=password"
 private const val AUTH_ENDPOINT_REFRESH = "/auth/v1/token?grant_type=refresh_token"
@@ -92,9 +95,16 @@ class AuthManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private val refreshMutex = Mutex()
+    private val entitlementRevalidateMutex = Mutex()
     private val sessionValidator = AuthSessionValidator(auth)
     private val startupAuthLock = Any()
     private val authHttpClient = if (serverConfiguration.isCustom) customServerHttpClient else httpClient
+
+    @Volatile
+    private var lastEntitlementValidatedAtMs: Long = 0L
+
+    @Volatile
+    private var lastEntitlementValidResult: Boolean = true
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -207,9 +217,13 @@ class AuthManager @Inject constructor(
                 _hostSession.value = saved
                 _authState.value = AuthState.FullAccount(userId = saved.userId, email = saved.email)
                 scope.launch {
-                    cineAuthClient.refreshPlanInfo()
-                    val valid = revalidateActiveEntitlement()
-                    if (valid) {
+                    val valid = coroutineScope {
+                        val planJob = async { runCatching { cineAuthClient.refreshPlanInfo() } }
+                        val entitlementValid = revalidateActiveEntitlement(force = true)
+                        planJob.await()
+                        entitlementValid
+                    }
+                    if (valid && shouldProactivelyRefreshAccessToken()) {
                         refreshAccessToken()
                     }
                 }
@@ -218,8 +232,12 @@ class AuthManager @Inject constructor(
             _hostSession.value = null
             _authState.value = AuthState.SignedOut
             scope.launch {
-                cineAuthClient.refreshPlanInfo()
-                syncDeviceTrialFromServer()
+                coroutineScope {
+                    val planJob = async { runCatching { cineAuthClient.refreshPlanInfo() } }
+                    val trialJob = async { runCatching { syncDeviceTrialFromServer() } }
+                    planJob.await()
+                    trialJob.await()
+                }
             }
         }
     }
@@ -268,71 +286,127 @@ class AuthManager @Inject constructor(
         return currentAccessToken()
     }
 
-    suspend fun revalidateActiveEntitlement(): Boolean {
+    private fun shouldProactivelyRefreshAccessToken(): Boolean {
+        val token = currentAccessToken() ?: return true
+        val payloadPart = token.split('.').getOrNull(1) ?: return true
+        return runCatching {
+            val decoded = String(
+                android.util.Base64.decode(
+                    payloadPart,
+                    android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                ),
+                Charsets.UTF_8
+            )
+            val expSec = org.json.JSONObject(decoded).optLong("exp", 0L)
+            if (expSec <= 0L) {
+                true
+            } else {
+                val nowSec = System.currentTimeMillis() / 1000L
+                (expSec - nowSec) < 600L
+            }
+        }.getOrDefault(true)
+    }
+
+    suspend fun revalidateActiveEntitlement(force: Boolean = false): Boolean {
         if (serverConfiguration.isCustom) return isAuthenticated
         val saved = CineSessionPersistence.loadHostSession() ?: return false
         val expiresAt = saved.trialExpiresAtEpochMs
         val localTrialExpired = saved.isTrial && expiresAt != null && expiresAt > 0L && System.currentTimeMillis() >= expiresAt
-
-        val check = cineAuthClient.checkEmail(saved.email)
-        refreshDeviceTrialLock()
-        if (check.isSuccess) {
-            val info = check.getOrThrow()
-            if (!info.entitlementActive) {
-                clearLocalCineSessionAfterInvalidation()
-                refreshDeviceTrialLock()
-                _cineAuthError.value = if (info.isTrialExpired) {
-                    "Seu teste grátis de 20 dias para ${saved.email} encerrou! Realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o mesmo Gmail (${saved.email})."
-                } else {
-                    "Acesso negado: Este Gmail (${saved.email}) não possui pagamento aprovado de ${cineAuthClient.currentFormattedPrice()}."
-                }
-                return false
+        if (!force && !localTrialExpired) {
+            val elapsed = SystemClock.elapsedRealtime() - lastEntitlementValidatedAtMs
+            if (lastEntitlementValidatedAtMs > 0L && elapsed in 0 until ENTITLEMENT_REVALIDATE_COOLDOWN_MS) {
+                return lastEntitlementValidResult
             }
-            var updated = saved.copy(
-                isTrial = info.isTrial && !info.isPaid,
-                trialExpiresAtEpochMs = info.trialExpiresAtMs,
-                trialDaysRemaining = info.trialDaysRemaining,
-                referralCode = info.referralCode ?: saved.referralCode,
-                referredByCode = info.referredByCode ?: saved.referredByCode,
-                referralUsesCount = info.referralUsesCount,
-                discountPercent = info.discountPercent,
-                hasDiscount = info.hasDiscount,
-                vipUnlocked = info.vipUnlocked,
-                upsellUnlocked = info.upsellUnlocked,
-                maxProfiles = info.maxProfiles,
-                effectiveAmount = info.effectiveAmount,
-                formattedEffectiveAmount = info.formattedEffectiveAmount
-            )
-            currentAccessToken()?.let { tok ->
-                cineAuthClient.fetchMe(tok).getOrNull()?.let { me ->
+        }
+
+        return entitlementRevalidateMutex.withLock {
+            val currentSaved = CineSessionPersistence.loadHostSession() ?: return@withLock false
+            val currentExpiresAt = currentSaved.trialExpiresAtEpochMs
+            val currentLocalTrialExpired =
+                currentSaved.isTrial && currentExpiresAt != null && currentExpiresAt > 0L &&
+                    System.currentTimeMillis() >= currentExpiresAt
+            if (!force && !currentLocalTrialExpired) {
+                val elapsed = SystemClock.elapsedRealtime() - lastEntitlementValidatedAtMs
+                if (lastEntitlementValidatedAtMs > 0L && elapsed in 0 until ENTITLEMENT_REVALIDATE_COOLDOWN_MS) {
+                    return@withLock lastEntitlementValidResult
+                }
+            }
+
+            val token = currentAccessToken()
+            val (check, prefetchedMe) = coroutineScope {
+                val checkDeferred = async { cineAuthClient.checkEmail(currentSaved.email) }
+                val meDeferred = async { token?.let { cineAuthClient.fetchMe(it).getOrNull() } }
+                checkDeferred.await() to meDeferred.await()
+            }
+            refreshDeviceTrialLock()
+            if (check.isSuccess) {
+                val info = check.getOrThrow()
+                if (!info.entitlementActive) {
+                    clearLocalCineSessionAfterInvalidation()
+                    refreshDeviceTrialLock()
+                    _cineAuthError.value = if (info.isTrialExpired) {
+                        "Seu teste grátis de 20 dias para ${currentSaved.email} encerrou! Realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o mesmo Gmail (${currentSaved.email})."
+                    } else {
+                        "Acesso negado: Este Gmail (${currentSaved.email}) não possui pagamento aprovado de ${cineAuthClient.currentFormattedPrice()}."
+                    }
+                    lastEntitlementValidResult = false
+                    lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
+                    return@withLock false
+                }
+                var updated = currentSaved.copy(
+                    isTrial = info.isTrial && !info.isPaid,
+                    trialExpiresAtEpochMs = info.trialExpiresAtMs,
+                    trialDaysRemaining = info.trialDaysRemaining,
+                    referralCode = info.referralCode ?: currentSaved.referralCode,
+                    referredByCode = info.referredByCode ?: currentSaved.referredByCode,
+                    referralUsesCount = info.referralUsesCount,
+                    discountPercent = info.discountPercent,
+                    hasDiscount = info.hasDiscount,
+                    vipUnlocked = info.vipUnlocked,
+                    upsellUnlocked = info.upsellUnlocked,
+                    maxProfiles = info.maxProfiles,
+                    effectiveAmount = info.effectiveAmount,
+                    formattedEffectiveAmount = info.formattedEffectiveAmount
+                )
+                val resolvedMe = prefetchedMe ?: currentAccessToken()?.let { tok ->
+                    cineAuthClient.fetchMe(tok).getOrNull()
+                }
+                resolvedMe?.let { me ->
                     updated = mergeSessionWithAuthUser(updated, me)
                 }
+                CineSessionPersistence.saveHostSession(updated)
+                _hostSession.value = updated
+                lastEntitlementValidResult = true
+                lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
+                return@withLock true
             }
-            CineSessionPersistence.saveHostSession(updated)
-            _hostSession.value = updated
-            return true
-        }
 
-        if (localTrialExpired) {
-            CineSessionPersistence.saveDeviceTrialLock(
-                PersistedDeviceTrialLock(
-                    boundTrialEmail = saved.email,
-                    isTrialExpired = true,
-                    trialExpiresAtEpochMs = expiresAt,
-                    trialDaysRemaining = 0,
-                    isPaidUpgraded = false
+            if (currentLocalTrialExpired) {
+                CineSessionPersistence.saveDeviceTrialLock(
+                    PersistedDeviceTrialLock(
+                        boundTrialEmail = currentSaved.email,
+                        isTrialExpired = true,
+                        trialExpiresAtEpochMs = currentExpiresAt,
+                        trialDaysRemaining = 0,
+                        isPaidUpgraded = false
+                    )
                 )
-            )
-            refreshDeviceTrialLock()
-            clearLocalCineSessionAfterInvalidation()
-            _cineAuthError.value =
-                "Seu teste grátis de 20 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${saved.email}."
-            return false
+                refreshDeviceTrialLock()
+                clearLocalCineSessionAfterInvalidation()
+                _cineAuthError.value =
+                    "Seu teste grátis de 20 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${currentSaved.email}."
+                lastEntitlementValidResult = false
+                lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
+                return@withLock false
+            }
+            lastEntitlementValidResult = true
+            lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
+            true
         }
-        return true
     }
 
     private suspend fun clearLocalCineSessionAfterInvalidation() {
+        lastEntitlementValidatedAtMs = 0L
         CineSessionPersistence.clearHostSession()
         _hostSession.value = null
         cachedEffectiveUserId = null
@@ -366,24 +440,31 @@ class AuthManager @Inject constructor(
     suspend fun refreshHostAccountStatus(): Result<SavedHostSession> = runCatching {
         val current = _hostSession.value ?: CineSessionPersistence.loadHostSession()
             ?: throw IllegalStateException("Nenhuma conta conectada.")
-        cineAuthClient.refreshPlanInfo()
         var merged = current
 
-        var token = currentAccessToken()
-        var meResult = token?.let { cineAuthClient.fetchMe(it) }
-        if (meResult?.isFailure == true) {
-            val refreshed = refreshAccessToken()
-            if (!refreshed.isNullOrBlank() && refreshed != token) {
-                token = refreshed
-                meResult = cineAuthClient.fetchMe(token)
+        val (meResult, check) = coroutineScope {
+            val planJob = async { runCatching { cineAuthClient.refreshPlanInfo() } }
+            val checkJob = async { cineAuthClient.checkEmail(merged.email).getOrNull() }
+            val meJob = async {
+                var token = currentAccessToken()
+                var res = token?.let { cineAuthClient.fetchMe(it) }
+                if (res?.isFailure == true) {
+                    val refreshed = refreshAccessToken()
+                    if (!refreshed.isNullOrBlank() && refreshed != token) {
+                        token = refreshed
+                        res = cineAuthClient.fetchMe(token)
+                    }
+                }
+                res
             }
+            planJob.await()
+            meJob.await() to checkJob.await()
         }
         val meUser = meResult?.getOrNull()
         if (meUser != null) {
             merged = mergeSessionWithAuthUser(merged, meUser)
         }
 
-        val check = cineAuthClient.checkEmail(merged.email).getOrNull()
         if (check != null) {
             merged = merged.copy(
                 isTrial = check.isTrial && !check.isPaid,
@@ -410,6 +491,8 @@ class AuthManager @Inject constructor(
         CineSessionPersistence.saveHostSession(merged)
         _hostSession.value = merged
         refreshDeviceTrialLock()
+        lastEntitlementValidResult = true
+        lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
         merged
     }
 
@@ -547,6 +630,8 @@ class AuthManager @Inject constructor(
             CineSessionPersistence.markAccountJustCreated(userId)
         }
         authSessionNoticeDataStore.markNuvioAuthenticated()
+        lastEntitlementValidResult = true
+        lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
         _authState.value = AuthState.FullAccount(userId = userId, email = finalEmail)
     }.onFailure { e ->
         Log.e(TAG, "finishCineAuthentication failed", e)

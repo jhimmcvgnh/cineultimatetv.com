@@ -18,4 +18,6 @@ interface CatalogRepository {
         supportsSkip: Boolean = false,
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen = com.nuvio.tv.core.poster.CustomPosterScreen.HOME
     ): Flow<NetworkResult<CatalogRow>>
+
+    fun clearMemoryCache() = Unit
 }

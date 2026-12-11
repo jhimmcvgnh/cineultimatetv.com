@@ -451,7 +451,7 @@ open class MainActivity : ComponentActivity() {
             }
             var profilePinStates by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
 
-            LaunchedEffect(authState, profiles) {
+            LaunchedEffect(authState) {
                 if (authState is AuthState.FullAccount) {
                     profileSyncService.pullProfileLockStates()
                         .onSuccess { profilePinStates = it }
@@ -658,25 +658,32 @@ open class MainActivity : ComponentActivity() {
                         else -> null
                     }
                     val colorHex = activeProfile?.avatarColorHex
-                    // Only overwrite bg_url when we have a real value or when
-                    // we know the profile has no background at all.
-                    if (splashPreferencesReady && colorHex != null) {
-                        splashPrefs.edit().putString("color_$activeProfileId", colorHex).apply()
-                    }
-                    if (splashPreferencesReady && bgUrl != null) {
-                        splashPrefs.edit()
-                            .putString("bg_url_$activeProfileId", bgUrl)
-                            .apply()
-                    } else if (splashPreferencesReady && profileBgSelection == null && activeProfile != null) {
-                        splashPrefs.edit()
-                            .remove("bg_url_$activeProfileId")
-                            .apply()
-                    }
+                    val colorKey = "color_$activeProfileId"
+                    val bgUrlKey = "bg_url_$activeProfileId"
+                    val themeKey = "theme_$activeProfileId"
                     val activeTheme = mainUiPrefs.theme
-                    if (splashPreferencesReady && activeTheme != AppTheme.CRIMSON) {
-                        splashPrefs.edit().putString("theme_$activeProfileId", activeTheme.name).apply()
-                    } else if (splashPreferencesReady) {
-                        splashPrefs.edit().remove("theme_$activeProfileId").apply()
+                    if (splashPreferencesReady) {
+                        var editor: android.content.SharedPreferences.Editor? = null
+                        fun editPrefs(): android.content.SharedPreferences.Editor =
+                            editor ?: splashPrefs.edit().also { editor = it }
+                        if (colorHex != null && splashPrefs.getString(colorKey, null) != colorHex) {
+                            editPrefs().putString(colorKey, colorHex)
+                        }
+                        if (bgUrl != null) {
+                            if (splashPrefs.getString(bgUrlKey, null) != bgUrl) {
+                                editPrefs().putString(bgUrlKey, bgUrl)
+                            }
+                        } else if (profileBgSelection == null && activeProfile != null && splashPrefs.contains(bgUrlKey)) {
+                            editPrefs().remove(bgUrlKey)
+                        }
+                        if (activeTheme != AppTheme.CRIMSON) {
+                            if (splashPrefs.getString(themeKey, null) != activeTheme.name) {
+                                editPrefs().putString(themeKey, activeTheme.name)
+                            }
+                        } else if (splashPrefs.contains(themeKey)) {
+                            editPrefs().remove(themeKey)
+                        }
+                        editor?.apply()
                     }
                     // Fall back to cached values only on cold start (no focused override)
                     val hasFocusedOverride = focusedSplashColor != null
@@ -1230,7 +1237,7 @@ open class MainActivity : ComponentActivity() {
                     )
                     val animatedSplashAlpha by animateFloatAsState(
                         targetValue = if (showSplash) 1f else 0f,
-                        animationSpec = tween(if (showSplash) 0 else 400),
+                        animationSpec = tween(if (showSplash) 0 else 220),
                         label = "startupSplashAlpha"
                     )
                     val splashAlpha = if (showSplash) 1f else animatedSplashAlpha
@@ -1258,12 +1265,14 @@ open class MainActivity : ComponentActivity() {
             }
         }
 
-        jankStats = JankStats.createAndTrack(window) { frameData ->
-            if (frameData.isJank) {
-                Log.w(
-                    "JankStats",
-                    "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
-                )
+        if (BuildConfig.IS_DEBUG_BUILD) {
+            jankStats = JankStats.createAndTrack(window) { frameData ->
+                if (frameData.isJank) {
+                    Log.w(
+                        "JankStats",
+                        "JANK: ${frameData.frameDurationUiNanos / 1_000_000}ms | states: ${frameData.states}"
+                    )
+                }
             }
         }
     }
