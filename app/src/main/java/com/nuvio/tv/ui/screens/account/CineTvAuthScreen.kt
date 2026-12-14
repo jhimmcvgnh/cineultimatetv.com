@@ -4,12 +4,6 @@ package com.nuvio.tv.ui.screens.account
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,9 +30,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,17 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +83,13 @@ import com.nuvio.tv.core.auth.formatBrl
 import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 
+private val AuthGlassSurface = Color(0xFF050A16).copy(alpha = 0.87f)
+private val AuthGlassBorder = Color(0xFF60A5FA).copy(alpha = 0.24f)
+private val AuthPillBg = Color(0xFF0B1325).copy(alpha = 0.88f)
+private val AuthPillFocusedBg = Color(0xFF142447)
+private val AuthPillBorder = Color(0xFF4F8BFF).copy(alpha = 0.24f)
+private val AuthEmerald = Color(0xFF34D399)
+
 @Composable
 fun CineTvAuthScreen(
     onExitApp: () -> Unit,
@@ -104,214 +106,69 @@ fun CineTvAuthScreen(
         }
     }
 
-    LaunchedEffect(uiState.mode) {
+    LaunchedEffect(uiState.mode, uiState.isSignUp, uiState.isTrialFlow) {
         primaryFocusRequester.requestFocusAfterFrames(frames = 3)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF05070C))
+    CineGlassRibbonsBackground(
+        modifier = Modifier.fillMaxSize(),
+        palette = CineGlassRibbonsPalette(
+            glow = Color(0xFF4F8BFF),
+            deep = Color(0xFF15367A),
+            ground = Color(0xFF040814)
+        ),
+        columns = 7,
+        speed = 0.9f
     ) {
-        CineAnimatedAtmosphere(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Left Pane: Signature Cine Ultimate Obsidian Smoke Hero Card
-                CineTvBrandHeroPane(
-                    uiState = uiState,
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .fillMaxHeight()
-                )
-
-                // Right Pane: Animated Glass Action Card (Paywall / QR PIX / Inline PIX / Login)
-                Box(
-                    modifier = Modifier
-                        .weight(1.05f)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CineTvAnimatedGlassCard(
-                        modifier = Modifier
-                            .widthIn(max = 520.dp)
-                            .fillMaxWidth()
-                    ) {
-                        AnimatedContent(
-                            targetState = uiState.mode,
-                            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-                            label = "cineTvAuthMode"
-                        ) { mode ->
-                            when (mode) {
-                                CineTvAuthMode.PAYWALL -> CineTvPaywallCardContent(
-                                    uiState = uiState,
-                                    initialFocusRequester = primaryFocusRequester,
-                                    onStartQrCheckout = viewModel::startQrCheckout,
-                                    onOpenInlinePix = viewModel::openInlinePixMode,
-                                    onStartFreeTrial = viewModel::startFreeTrial,
-                                    onOpenExistingLogin = viewModel::openExistingAccountLogin
-                                )
-
-                                CineTvAuthMode.QR_CHECKOUT -> CineTvQrCheckoutContent(
-                                    uiState = uiState,
-                                    initialFocusRequester = primaryFocusRequester,
-                                    onValidateReferral = { code -> viewModel.validateReferralCode(code) },
-                                    onClearReferral = viewModel::clearReferralCode,
-                                    onToggleUpsell = viewModel::setUpsellSelected,
-                                    onVerifyEmail = viewModel::verifyPaidEmailManually,
-                                    onRegenerateQr = viewModel::startQrCheckout,
-                                    onBack = viewModel::returnToPaywall
-                                )
-
-                                CineTvAuthMode.INLINE_PIX -> CineTvInlinePixContent(
-                                    uiState = uiState,
-                                    initialFocusRequester = primaryFocusRequester,
-                                    onValidateReferral = viewModel::validateReferralCode,
-                                    onClearReferral = viewModel::clearReferralCode,
-                                    onToggleUpsell = viewModel::setUpsellSelected,
-                                    onGeneratePix = viewModel::generateInlinePix,
-                                    onBack = viewModel::returnToPaywall
-                                )
-
-                                CineTvAuthMode.AUTH_FORM -> CineTvAuthFormContent(
-                                    uiState = uiState,
-                                    initialFocusRequester = primaryFocusRequester,
-                                    onValidateReferral = viewModel::validateReferralCode,
-                                    onClearReferral = viewModel::clearReferralCode,
-                                    onSubmit = viewModel::submitAuth,
-                                    onToggleMode = viewModel::toggleAuthMode,
-                                    onBackToPaywall = viewModel::returnToPaywall
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CineTvBrandHeroPane(
-    uiState: CineTvAuthUiState,
-    modifier: Modifier = Modifier
-) {
-    CineSmokePaperCard(
-        modifier = modifier,
-        cornerRadius = 26
-    ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 32.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 32.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                BrandWordmark(
-                    contentDescription = "Cine Ultimate",
-                    modifier = Modifier.height(42.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = CineAuthAccentBlue.copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, CineAuthAccentBlueBright.copy(alpha = 0.42f))
-                ) {
-                    Text(
-                        text = if (uiState.isTrialExpired) {
-                            "⏳ TESTE GRÁTIS DE 20 DIAS ENCERRADO"
-                        } else {
-                            "CINE ULTIMATE TV • 4K ULTRA HD"
-                        },
-                        color = CineAuthAccentBlueSoft,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            AnimatedContent(
+                targetState = uiState.mode,
+                transitionSpec = {
+                    fadeIn(tween(220)) togetherWith fadeOut(tween(160))
+                },
+                label = "cine_tv_auth_screen_transition"
+            ) { mode ->
+                when (mode) {
+                    CineTvAuthMode.PAYWALL -> CineTvLoginHubScreen(
+                        uiState = uiState,
+                        primaryFocusRequester = primaryFocusRequester,
+                        onOpenLogin = viewModel::openExistingAccountLogin,
+                        onStartFreeTrial = viewModel::startFreeTrial,
+                        onOpenPayment = viewModel::openInlinePixMode,
+                        onVerifyConfirmedEmail = { email -> viewModel.verifyPaidEmailManually(email) }
                     )
-                }
 
-                Text(
-                    text = "Filmes, Séries e Canais na sua TV",
-                    color = CineAuthTextPrimary,
-                    fontSize = 30.sp,
-                    lineHeight = 35.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = if (uiState.isTrialExpired && !uiState.lockedTrialEmail.isNullOrBlank()) {
-                        "Seu período de teste grátis (${uiState.lockedTrialEmail}) encerrou. Conclua o pagamento único de ${uiState.quote.formattedTotalAmount} usando o mesmo Gmail para continuar assistindo."
-                    } else {
-                        "Experiência exclusiva para Android TV com controle remoto, áudio dublado/legendado, perfis com PIN e liberação automática via PIX."
-                    },
-                    color = Color(0xFFAEBFD9),
-                    fontSize = 13.5.sp,
-                    lineHeight = 19.sp
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HeroBenefitRow(
-                        if (uiState.quote.hasDiscount) {
-                            "Pagamento Único: ${uiState.planInfo.formattedDiscountedPrice} (${uiState.quote.discountPercent}% OFF com indicação)"
-                        } else {
-                            "Pagamento Único: ${uiState.planInfo.formattedPrice} (ou ${uiState.planInfo.formattedDiscountedPrice} com código ${uiState.planInfo.discountPercent}% OFF)"
-                        }
+                    CineTvAuthMode.AUTH_FORM -> CineTvAuthFormScreen(
+                        uiState = uiState,
+                        primaryFocusRequester = primaryFocusRequester,
+                        onSubmit = viewModel::submitAuth,
+                        onValidateReferral = viewModel::validateReferralCode,
+                        onClearReferral = viewModel::clearReferralCode,
+                        onOpenPayment = viewModel::openInlinePixMode,
+                        onStartFreeTrial = viewModel::startFreeTrial,
+                        onBack = viewModel::returnToPaywall
                     )
-                    HeroBenefitRow("Teste Grátis de 20 dias na TV (${uiState.planInfo.standardMaxProfiles} perfis no padrão)")
-                    HeroBenefitRow("Indicação libera VIP (até ${uiState.planInfo.vipMaxProfiles} perfis + Temas VIP) + Brinde Grátis")
-                    HeroBenefitRow("Mesma conta e perfis sincronizados entre celular e TV")
-                    HeroBenefitRow("Liberação imediata após confirmação do PIX no app")
-                }
 
-                if (!uiState.appliedReferralCode.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF10B981).copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.45f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "✓ Código ${uiState.appliedReferralCode} ativo: ${uiState.quote.formattedBaseAmount} (${uiState.quote.discountPercent}% OFF) + VIP + Brinde Grátis!",
-                            color = Color(0xFF6EE7B7),
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
-
-                if (!uiState.lockedTrialEmail.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF59E0B).copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.36f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "🔒 TV vinculada ao Gmail ${uiState.lockedTrialEmail}. Use este mesmo Gmail no pagamento ou login.",
-                            color = Color(0xFFFDE68A),
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
+                    CineTvAuthMode.INLINE_PIX,
+                    CineTvAuthMode.QR_CHECKOUT -> CineTvPaymentScreen(
+                        uiState = uiState,
+                        primaryFocusRequester = primaryFocusRequester,
+                        onSwitchToInlinePix = viewModel::openInlinePixMode,
+                        onSwitchToQrCheckout = viewModel::startQrCheckout,
+                        onGenerateInlinePix = viewModel::generateInlinePix,
+                        onResetInlinePix = viewModel::openInlinePixMode,
+                        onCheckPaymentManually = viewModel::verifyPaidEmailManually,
+                        onValidateReferral = viewModel::validateReferralCode,
+                        onClearReferral = viewModel::clearReferralCode,
+                        onToggleUpsell = viewModel::setUpsellSelected,
+                        onStartFreeTrial = viewModel::startFreeTrial,
+                        onBackToLogin = viewModel::returnToPaywall
+                    )
                 }
             }
         }
@@ -319,729 +176,984 @@ private fun CineTvBrandHeroPane(
 }
 
 @Composable
-private fun HeroBenefitRow(text: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = "✓",
-            color = CineAuthAccentBlueSoft,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = text,
-            color = Color(0xFFE2E8F0),
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium
-        )
-    }
-}
-
-@Composable
-private fun CineTvAnimatedGlassCard(
+private fun CineGlassAuthCardContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "cineTvCardBeams")
-    val beamCycle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "beamCycle"
-    )
-    val haloBreath by infiniteTransition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.46f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "haloBreath"
-    )
-
-    val cardRadius = 22.dp
-    val cardShape = RoundedCornerShape(cardRadius)
-
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawBehind {
-                    val cornerPx = cardRadius.toPx()
-                    drawRoundRect(
-                        color = CineAuthAccentBlueBright.copy(alpha = haloBreath * 0.24f),
-                        topLeft = Offset(-2.dp.toPx(), -2.dp.toPx()),
-                        size = Size(size.width + 4.dp.toPx(), size.height + 4.dp.toPx()),
-                        cornerRadius = CornerRadius(cornerPx + 2.dp.toPx()),
-                        style = Stroke(width = 4.dp.toPx())
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF0A142B).copy(alpha = 0.88f),
+                        AuthGlassSurface,
+                        Color(0xFF040812).copy(alpha = 0.92f)
                     )
-                }
-        )
+                )
+            )
+            .border(1.2.dp, AuthGlassBorder, shape)
+            .padding(horizontal = 32.dp, vertical = 26.dp)
+    ) {
+        content()
+    }
+}
 
-        Box(
+/**
+ * Tela 1: Hub de Login minimalista (estilo Imagem 1 adaptado para Android TV).
+ * Separa claramente Login, Teste Grátis de 30 dias e a Tela de Pagamento.
+ */
+@Composable
+private fun CineTvLoginHubScreen(
+    uiState: CineTvAuthUiState,
+    primaryFocusRequester: FocusRequester,
+    onOpenLogin: () -> Unit,
+    onStartFreeTrial: () -> Unit,
+    onOpenPayment: () -> Unit,
+    onVerifyConfirmedEmail: (String) -> Unit
+) {
+    val scrollState = rememberScrollState()
+    CineGlassAuthCardContainer(
+        modifier = Modifier
+            .widthIn(min = 420.dp, max = 540.dp)
+            .fillMaxWidth()
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(cardShape)
-                .background(CineAuthCardGlass)
-                .drawWithCache {
-                    val gridStep = 28.dp.toPx()
-                    onDrawBehind {
-                        val w = size.width
-                        val h = size.height
-                        val gridColor = Color.White.copy(alpha = 0.022f)
-                        var x = -h
-                        while (x < w + h) {
-                            drawLine(gridColor, Offset(x, 0f), Offset(x + h, h), strokeWidth = 0.7f)
-                            drawLine(gridColor, Offset(x + h, 0f), Offset(x, h), strokeWidth = 0.7f)
-                            x += gridStep
-                        }
-                        drawCineCardLightBeamsAndCorners(
-                            cycle = beamCycle,
-                            haloBreath = haloBreath,
-                            cornerRadiusPx = cardRadius.toPx()
+                .verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            BrandWordmark(
+                modifier = Modifier.height(30.dp),
+                contentDescription = "Cine Ultimate"
+            )
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = "Bem-vindo de volta",
+                style = MaterialTheme.typography.headlineMedium,
+                color = CineAuthTextPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = "Entre na sua conta ou libere seu acesso na TV",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CineAuthTextSecondary,
+                textAlign = TextAlign.Center
+            )
+
+            if (uiState.isTrialExpired && !uiState.lockedTrialEmail.isNullOrBlank()) {
+                CineStatusPill(
+                    text = "Seu teste de 30 dias (${uiState.lockedTrialEmail}) encerrou. Assine com o mesmo Gmail.",
+                    isError = true
+                )
+            }
+
+            if (!uiState.error.isNullOrBlank()) {
+                CineStatusPill(text = uiState.error, isError = true)
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Pill 1: Login com Gmail e senha (destaque principal igual Imagem 1)
+            CineAuthPillRowButton(
+                title = "Entrar com Gmail e senha",
+                subtitle = "Já tenho conta ativa ou teste grátis",
+                icon = Icons.Default.Email,
+                highlighted = true,
+                modifier = Modifier.focusRequester(primaryFocusRequester),
+                onClick = onOpenLogin
+            )
+
+            // Divisor discreto "OU" (fiel à Imagem 1)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = Color.White.copy(alpha = 0.12f)
+                )
+                Text(
+                    text = "OU",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CineAuthTextMuted,
+                    letterSpacing = 1.4.sp
+                )
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = Color.White.copy(alpha = 0.12f)
+                )
+            }
+
+            // Pill 2: Iniciar Teste Grátis de 30 dias
+            if (!uiState.isTrialExpired) {
+                CineAuthPillRowButton(
+                    title = "Iniciar Teste Grátis de 30 dias",
+                    subtitle = "Sem cartão • Liberação imediata com @gmail.com",
+                    icon = Icons.Default.Star,
+                    highlighted = false,
+                    onClick = onStartFreeTrial
+                )
+            }
+
+            // Pill 3: Ir para a tela dedicada de Pagamento PIX
+            val priceSubtitle = if (uiState.quote.hasDiscount) {
+                "50% OFF aplicado • ${uiState.quote.formattedTotalAmount} (pagamento único)"
+            } else {
+                "Pagamento único ${uiState.quote.formattedTotalAmount} • Sem mensalidade"
+            }
+            CineAuthPillRowButton(
+                title = "Assinar Cine Ultimate via PIX",
+                subtitle = priceSubtitle,
+                icon = Icons.Default.QrCode2,
+                highlighted = uiState.isTrialExpired,
+                onClick = onOpenPayment
+            )
+
+            // Atalho caso já exista pagamento confirmado aguardando criação de conta
+            if (!uiState.confirmedPaidEmail.isNullOrBlank()) {
+                CineAuthPillRowButton(
+                    title = "Finalizar conta já paga",
+                    subtitle = uiState.confirmedPaidEmail,
+                    icon = Icons.Default.Check,
+                    highlighted = true,
+                    accentColor = Color(0xFF10B981),
+                    onClick = { onVerifyConfirmedEmail(uiState.confirmedPaidEmail) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            Text(
+                text = "Acesso vitalício sem mensalidade • Indique amigos e pague 50% OFF + VIP",
+                style = MaterialTheme.typography.labelSmall,
+                color = CineAuthTextMuted,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+/**
+ * Tela 2: Formulário separado de Login OU Cadastro do Teste Grátis de 30 dias / Pós-PIX.
+ */
+@Composable
+private fun CineTvAuthFormScreen(
+    uiState: CineTvAuthUiState,
+    primaryFocusRequester: FocusRequester,
+    onSubmit: (String, String) -> Unit,
+    onValidateReferral: (String, String?) -> Unit,
+    onClearReferral: () -> Unit,
+    onOpenPayment: () -> Unit,
+    onStartFreeTrial: () -> Unit,
+    onBack: () -> Unit
+) {
+    val lockedEmail = uiState.verifiedPaidEmail ?: uiState.lockedTrialEmail
+    var email by rememberSaveable(lockedEmail) { mutableStateOf(lockedEmail.orEmpty()) }
+    var password by rememberSaveable { mutableStateOf("") }
+    var referralInput by rememberSaveable(uiState.appliedReferralCode) {
+        mutableStateOf(uiState.appliedReferralCode.orEmpty())
+    }
+    val scrollState = rememberScrollState()
+
+    val screenTitle = when {
+        uiState.isTrialFlow && uiState.isSignUp -> "Teste Grátis de 30 dias"
+        uiState.isSignUp -> "Finalizar sua conta"
+        else -> "Entrar na sua conta"
+    }
+    val screenSubtitle = when {
+        uiState.isTrialFlow && uiState.isSignUp ->
+            "Informe seu Gmail (@gmail.com) e crie uma senha para liberar 30 dias grátis nesta TV."
+        uiState.isSignUp ->
+            "Crie uma senha para ativar sua conta vitalícia do Cine Ultimate."
+        else ->
+            "Digite o Gmail e a senha cadastrados na sua conta."
+    }
+
+    CineGlassAuthCardContainer(
+        modifier = Modifier
+            .widthIn(min = 430.dp, max = 560.dp)
+            .fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            BrandWordmark(
+                modifier = Modifier.height(26.dp),
+                contentDescription = "Cine Ultimate"
+            )
+
+            Text(
+                text = screenTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                color = CineAuthTextPrimary,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = screenSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = CineAuthTextSecondary,
+                textAlign = TextAlign.Center
+            )
+
+            if (!uiState.infoBanner.isNullOrBlank()) {
+                CineStatusPill(text = uiState.infoBanner, isError = false)
+            }
+            if (!uiState.error.isNullOrBlank()) {
+                CineStatusPill(text = uiState.error, isError = true)
+            }
+
+            if (lockedEmail != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = AuthPillBg,
+                    border = BorderStroke(1.dp, AuthPillBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = CineAuthAccentBlueSoft,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = lockedEmail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CineAuthTextPrimary,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            CineAuthAccentBlueSoft.copy(alpha = 0.30f),
-                            Color.White.copy(alpha = 0.08f),
-                            CineAuthAccentBlue.copy(alpha = 0.20f)
-                        )
-                    ),
-                    shape = cardShape
-                )
-                .padding(horizontal = 26.dp, vertical = 22.dp)
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun CineTvPaywallCardContent(
-    uiState: CineTvAuthUiState,
-    initialFocusRequester: FocusRequester,
-    onStartQrCheckout: () -> Unit,
-    onOpenInlinePix: () -> Unit,
-    onStartFreeTrial: () -> Unit,
-    onOpenExistingLogin: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        CineEmblemBadge()
-
-        Text(
-            text = "Acesso Exclusivo",
-            color = CineAuthTextPrimary,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Escolha como liberar o Cine Ultimate na sua TV:",
-            color = CineAuthTextSecondary,
-            fontSize = 13.5.sp,
-            textAlign = TextAlign.Center
-        )
-
-        if (uiState.quote.hasDiscount && !uiState.appliedReferralCode.isNullOrBlank()) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF10B981).copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "🎁 Indicação ${uiState.appliedReferralCode} ativa: ${uiState.quote.formattedTotalAmount} (${uiState.quote.discountPercent}% OFF + VIP + Brinde Grátis)",
-                    color = Color(0xFF6EE7B7),
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                )
-            }
-        }
-
-        uiState.error?.let { err ->
-            CineErrorBanner(err)
-        }
-
-        Spacer(modifier = Modifier.height(2.dp))
-
-        CineTvPrimaryButton(
-            text = "📱 Pagar no App via PIX (${uiState.quote.formattedTotalAmount})",
-            onClick = onOpenInlinePix,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(initialFocusRequester)
-        )
-
-        CineTvSecondaryButton(
-            text = "⚡ Pagar via QR Code no Celular (${uiState.quote.formattedTotalAmount})",
-            onClick = onStartQrCheckout,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (!uiState.isTrialExpired) {
-            CineTvSecondaryButton(
-                text = if (!uiState.lockedTrialEmail.isNullOrBlank()) {
-                    "🎁 Entrar no Teste Grátis (${uiState.lockedTrialEmail})"
-                } else {
-                    "🎁 Teste Grátis de 20 Dias (Criar Conta)"
-                },
-                onClick = onStartFreeTrial,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        CineTvSecondaryButton(
-            text = "🔑 Já tenho conta cadastrada • Fazer Login",
-            onClick = onOpenExistingLogin,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Text(
-            text = if (uiState.quote.hasDiscount) {
-                "Total com indicação: ${uiState.quote.formattedTotalAmount}. Inclui VIP (${uiState.planInfo.vipMaxProfiles} perfis) e Brinde grátis!"
             } else {
-                "Sem mensalidade: ${uiState.planInfo.formattedPrice} padrão ou ${uiState.planInfo.formattedDiscountedPrice} com código de indicação."
-            },
-            color = CineAuthTextMuted,
-            fontSize = 11.5.sp,
-            lineHeight = 16.sp,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun CineTvQrCheckoutContent(
-    uiState: CineTvAuthUiState,
-    initialFocusRequester: FocusRequester,
-    onValidateReferral: (String) -> Unit,
-    onClearReferral: () -> Unit,
-    onToggleUpsell: (Boolean) -> Unit,
-    onVerifyEmail: (String) -> Unit,
-    onRegenerateQr: () -> Unit,
-    onBack: () -> Unit
-) {
-    var manualEmail by rememberSaveable(uiState.lockedTrialEmail) {
-        mutableStateOf(uiState.lockedTrialEmail.orEmpty())
-    }
-    var showManualVerify by rememberSaveable { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = "⚡ Pagamento PIX • ${uiState.quote.formattedTotalAmount}",
-            color = CineAuthTextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Aponte a câmera do celular para o QR Code abaixo e conclua o PIX. A TV detectará a aprovação automaticamente:",
-            color = CineAuthTextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            textAlign = TextAlign.Center
-        )
-
-        val qrBitmap = remember(uiState.checkoutQrBitmap) { uiState.checkoutQrBitmap?.asImageBitmap() }
-        if (qrBitmap != null) {
-            Box(
-                modifier = Modifier
-                    .size(180.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White)
-                    .padding(10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    bitmap = qrBitmap,
-                    contentDescription = "QR Code Checkout Cine Ultimate",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
+                InputField(
+                    value = email,
+                    onValueChange = { email = it },
+                    placeholder = if (uiState.isTrialFlow) "Seu Gmail (@gmail.com)" else "Seu Gmail",
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(primaryFocusRequester)
                 )
             }
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(180.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CineAuthSecondaryBg)
-                    .border(1.dp, CineAuthSecondaryBorder, RoundedCornerShape(14.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = CineAuthAccentBlueSoft, modifier = Modifier.size(28.dp))
-            }
-        }
 
-        CineReferralCodeSection(
-            appliedCode = uiState.appliedReferralCode,
-            planInfo = uiState.planInfo,
-            isValidating = uiState.isValidatingReferral,
-            referralMessage = uiState.referralMessage,
-            onApply = onValidateReferral,
-            onClear = onClearReferral
-        )
-
-        if (uiState.planInfo.upsellEnabled) {
-            CineOrderBumpCard(
-                planInfo = uiState.planInfo,
-                quote = uiState.quote,
-                upsellSelected = uiState.upsellSelected,
-                onToggleUpsell = onToggleUpsell
+            InputField(
+                value = password,
+                onValueChange = { password = it },
+                placeholder = if (uiState.isSignUp) "Crie sua senha (mín. 6 caracteres)" else "Sua senha",
+                isPassword = true,
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done,
+                onImeAction = { onSubmit(lockedEmail ?: email, password) },
+                modifier = if (lockedEmail != null) {
+                    Modifier
+                        .fillMaxWidth()
+                        .focusRequester(primaryFocusRequester)
+                } else {
+                    Modifier.fillMaxWidth()
+                }
             )
-        }
 
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = Color(0xFF0E1627),
-            border = BorderStroke(1.dp, CineAuthAccentBlueBright.copy(alpha = 0.36f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+            // Campo opcional de código de indicação no cadastro do Teste Grátis de 30 dias
+            if (uiState.isSignUp && uiState.isTrialFlow) {
+                CineReferralCodeSection(
+                    planInfo = uiState.planInfo,
+                    appliedCode = uiState.appliedReferralCode,
+                    referralMessage = uiState.referralMessage,
+                    isValidating = uiState.isValidatingReferral,
+                    inputValue = referralInput,
+                    onInputChange = { referralInput = it.uppercase() },
+                    onApply = { onValidateReferral(referralInput, lockedEmail ?: email) },
+                    onClear = {
+                        referralInput = ""
+                        onClearReferral()
+                    },
+                    helperNote = "Opcional: use um código de amigo e já garanta 50% OFF (${uiState.planInfo.formattedDiscountedPrice}) + VIP (${uiState.planInfo.vipMaxProfiles} perfis) + brinde grátis."
+                )
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            CineAuthPillRowButton(
+                title = when {
+                    uiState.isLoading -> "Processando..."
+                    uiState.isTrialFlow && uiState.isSignUp -> "Ativar 30 dias grátis"
+                    uiState.isSignUp -> "Criar conta e entrar"
+                    else -> "Entrar no Cine Ultimate"
+                },
+                subtitle = null,
+                icon = Icons.Default.Check,
+                highlighted = true,
+                isLoading = uiState.isLoading,
+                onClick = { if (!uiState.isLoading) onSubmit(lockedEmail ?: email, password) }
+            )
+
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                CircularProgressIndicator(
-                    color = CineAuthAccentBlueSoft,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Aguardando confirmação automática do PIX...",
-                    color = Color(0xFFBFDBFE),
-                    fontSize = 12.sp,
+                CineCompactPillButton(
+                    text = "← Voltar",
+                    onClick = onBack,
                     modifier = Modifier.weight(1f)
                 )
+                if (!uiState.isSignUp) {
+                    CineCompactPillButton(
+                        text = if (uiState.isTrialExpired) "Assinar PIX" else "Teste 30 dias",
+                        onClick = if (uiState.isTrialExpired) onOpenPayment else onStartFreeTrial,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    CineCompactPillButton(
+                        text = "Assinar via PIX",
+                        onClick = onOpenPayment,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
-        }
-
-        if (showManualVerify) {
-            InputField(
-                value = manualEmail,
-                onValueChange = { if (uiState.lockedTrialEmail == null) manualEmail = it },
-                placeholder = "Gmail usado no pagamento PIX",
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Done,
-                onImeAction = { onVerifyEmail(manualEmail) },
-                modifier = Modifier.fillMaxWidth()
-            )
-            CineTvPrimaryButton(
-                text = if (uiState.isCheckingPayment) "Verificando..." else "✓ Confirmar Pagamento do Gmail",
-                enabled = !uiState.isCheckingPayment,
-                onClick = { onVerifyEmail(manualEmail) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        uiState.error?.let { CineErrorBanner(it) }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            CineTvPrimaryButton(
-                text = if (showManualVerify) "Novo QR" else "✓ Já paguei • Verificar",
-                onClick = {
-                    if (showManualVerify) onRegenerateQr() else showManualVerify = true
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(initialFocusRequester)
-            )
-            CineTvSecondaryButton(
-                text = "← Voltar",
-                onClick = onBack,
-                modifier = Modifier.weight(0.75f)
-            )
         }
     }
 }
 
+/**
+ * Tela 3: Tela dedicada e separada de Pagamento PIX (com anúncio discreto de Teste Grátis 30 dias + 50% OFF).
+ */
 @Composable
-private fun CineTvInlinePixContent(
+private fun CineTvPaymentScreen(
     uiState: CineTvAuthUiState,
-    initialFocusRequester: FocusRequester,
+    primaryFocusRequester: FocusRequester,
+    onSwitchToInlinePix: () -> Unit,
+    onSwitchToQrCheckout: () -> Unit,
+    onGenerateInlinePix: (String, String, String) -> Unit,
+    onResetInlinePix: () -> Unit,
+    onCheckPaymentManually: (String) -> Unit,
     onValidateReferral: (String, String?) -> Unit,
     onClearReferral: () -> Unit,
     onToggleUpsell: (Boolean) -> Unit,
-    onGeneratePix: (name: String, email: String, phone: String) -> Unit,
-    onBack: () -> Unit
+    onStartFreeTrial: () -> Unit,
+    onBackToLogin: () -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable(uiState.lockedTrialEmail) {
         mutableStateOf(uiState.lockedTrialEmail.orEmpty())
     }
     var phone by rememberSaveable { mutableStateOf("") }
+    var referralInput by rememberSaveable(uiState.appliedReferralCode) {
+        mutableStateOf(uiState.appliedReferralCode.orEmpty())
+    }
+    val leftScroll = rememberScrollState()
+    val rightScroll = rememberScrollState()
+    val isInlinePix = uiState.mode == CineTvAuthMode.INLINE_PIX
 
-    Column(
+    CineGlassAuthCardContainer(
         modifier = Modifier
+            .widthIn(min = 760.dp, max = 1020.dp)
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        val payment = uiState.inlinePixPayment
-        if (payment != null) {
-            val chargedText = formatBrl(payment.amount)
-            Text(
-                text = "⚡ PIX Mercado Pago • $chargedText",
-                color = CineAuthTextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Text(
-                text = "Abra o app do seu banco e escaneie o QR Code PIX gerado para ${payment.email}:",
-                color = CineAuthTextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
-                textAlign = TextAlign.Center
-            )
-
-            if (payment.upsellIncludedFree || !payment.referralCode.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF10B981).copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = buildString {
-                            append("✓ Benefícios ativos no PIX")
-                            payment.referralCode?.let { append(" • Código $it") }
-                            if (payment.upsellIncludedFree) append(" • Brinde Order Bump Grátis")
-                        },
-                        color = Color(0xFF6EE7B7),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
-            val qrImg = remember(uiState.inlinePixQrBitmap) { uiState.inlinePixQrBitmap?.asImageBitmap() }
-            if (qrImg != null) {
-                Box(
-                    modifier = Modifier
-                        .size(210.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        bitmap = qrImg,
-                        contentDescription = "QR Code PIX Mercado Pago",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = Color(0xFF0E1627),
-                border = BorderStroke(1.dp, Color(0xFF00BFA5).copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CircularProgressIndicator(
-                        color = Color(0xFF4DD0E1),
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Verificando aprovação do PIX em tempo real...",
-                        color = Color(0xFFBFDBFE),
-                        fontSize = 12.sp
-                    )
-                }
-            }
-
-            CineTvSecondaryButton(
-                text = "← Voltar",
-                onClick = onBack,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(initialFocusRequester)
-            )
-        } else {
-            Text(
-                text = "⚡ PIX Direto na TV • ${uiState.quote.formattedTotalAmount}",
-                color = CineAuthTextPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-
-            Text(
-                text = "Preencha seus dados, aplique código 50% OFF (opcional) e gere o QR PIX na tela:",
-                color = CineAuthTextSecondary,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
-
-            InputField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = "Seu Nome Completo",
-                imeAction = ImeAction.Next,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(initialFocusRequester)
-            )
-
-            InputField(
-                value = email,
-                onValueChange = { if (uiState.lockedTrialEmail == null) email = it },
-                placeholder = "Seu Gmail (será seu login no app)",
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            InputField(
-                value = phone,
-                onValueChange = { phone = it },
-                placeholder = "Telefone / WhatsApp com DDD",
-                keyboardType = KeyboardType.Phone,
-                imeAction = ImeAction.Done,
-                onImeAction = { onGeneratePix(name, email, phone) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            CineReferralCodeSection(
-                appliedCode = uiState.appliedReferralCode,
-                planInfo = uiState.planInfo,
-                isValidating = uiState.isValidatingReferral,
-                referralMessage = uiState.referralMessage,
-                onApply = { code -> onValidateReferral(code, email) },
-                onClear = onClearReferral
-            )
-
-            if (uiState.planInfo.upsellEnabled) {
-                CineOrderBumpCard(
-                    planInfo = uiState.planInfo,
-                    quote = uiState.quote,
-                    upsellSelected = uiState.upsellSelected,
-                    onToggleUpsell = onToggleUpsell
-                )
-            }
-
-            CinePriceSummaryCard(
-                planInfo = uiState.planInfo,
-                quote = uiState.quote
-            )
-
-            uiState.error?.let { CineErrorBanner(it) }
-
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header bar: título + alternador PIX na TV / QR Celular + voltar ao login
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                CineTvPrimaryButton(
-                    text = if (uiState.isLoading) "Gerando PIX..." else "⚡ Gerar PIX ${uiState.quote.formattedTotalAmount}",
-                    enabled = !uiState.isLoading,
-                    onClick = { onGeneratePix(name, email, phone) },
-                    modifier = Modifier.weight(1f)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BrandWordmark(
+                        modifier = Modifier.height(22.dp),
+                        contentDescription = "Cine Ultimate"
+                    )
+                    Column {
+                        Text(
+                            text = "Assinatura Vitalícia • Pagamento Único",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = CineAuthTextPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Sem mensalidade • Liberação automática após o PIX",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CineAuthTextSecondary
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CineCompactPillButton(
+                        text = "PIX na TV",
+                        selected = isInlinePix,
+                        onClick = onSwitchToInlinePix
+                    )
+                    CineCompactPillButton(
+                        text = "QR Celular",
+                        selected = !isInlinePix,
+                        onClick = onSwitchToQrCheckout
+                    )
+                    CineCompactPillButton(
+                        text = "← Login",
+                        onClick = onBackToLogin
+                    )
+                }
+            }
+
+            // Anúncio discreto com a dica do Teste Grátis de 30 dias + indicação 50% OFF
+            if (!uiState.isTrialExpired && !uiState.quote.hasDiscount) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF0A1D2E).copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, AuthEmerald.copy(alpha = 0.34f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CardGiftcard,
+                            contentDescription = null,
+                            tint = AuthEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Dica: comece pelo Teste Grátis de 30 dias e indique um amigo para pagar metade do preço (${uiState.planInfo.formattedDiscountedPrice}) + ganhar VIP quando for assinar.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFD1FAE5),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        CineCompactPillButton(
+                            text = "Testar 30 dias →",
+                            accentBorder = AuthEmerald.copy(alpha = 0.65f),
+                            onClick = onStartFreeTrial
+                        )
+                    }
+                }
+            }
+
+            if (!uiState.error.isNullOrBlank()) {
+                CineStatusPill(text = uiState.error, isError = true)
+            }
+            if (!uiState.infoBanner.isNullOrBlank()) {
+                CineStatusPill(text = uiState.infoBanner, isError = false)
+            }
+
+            // Corpo widescreen 2 colunas para TV
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                // Coluna esquerda: Resumo de preço + Código de Indicação + Order Bump
+                Column(
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .verticalScroll(leftScroll),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CinePriceSummaryCard(
+                        planInfo = uiState.planInfo,
+                        quote = uiState.quote,
+                        isQuoting = uiState.isQuoting
+                    )
+
+                    CineReferralCodeSection(
+                        planInfo = uiState.planInfo,
+                        appliedCode = uiState.appliedReferralCode,
+                        referralMessage = uiState.referralMessage,
+                        isValidating = uiState.isValidatingReferral,
+                        inputValue = referralInput,
+                        onInputChange = { referralInput = it.uppercase() },
+                        onApply = { onValidateReferral(referralInput, uiState.lockedTrialEmail ?: email) },
+                        onClear = {
+                            referralInput = ""
+                            onClearReferral()
+                        }
+                    )
+
+                    if (uiState.planInfo.upsellEnabled) {
+                        CineOrderBumpCard(
+                            planInfo = uiState.planInfo,
+                            quote = uiState.quote,
+                            upsellSelected = uiState.upsellSelected,
+                            onToggleUpsell = onToggleUpsell
+                        )
+                    }
+                }
+
+                // Coluna direita: Fluxo PIX na TV OU QR Checkout Web
+                Column(
+                    modifier = Modifier
+                        .weight(1.05f)
+                        .verticalScroll(rightScroll),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (isInlinePix) {
+                        val payment = uiState.inlinePixPayment
+                        if (payment == null) {
+                            Text(
+                                text = "Gerar PIX direto na TV",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CineAuthTextPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            InputField(
+                                value = name,
+                                onValueChange = { name = it },
+                                placeholder = "Seu nome completo",
+                                imeAction = ImeAction.Next,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(primaryFocusRequester)
+                            )
+                            if (uiState.lockedTrialEmail != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = AuthPillBg,
+                                    border = BorderStroke(1.dp, AuthPillBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Gmail vinculado: ${uiState.lockedTrialEmail}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CineAuthAccentBlueSoft,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                                    )
+                                }
+                            } else {
+                                InputField(
+                                    value = email,
+                                    onValueChange = { email = it },
+                                    placeholder = "Seu Gmail (@gmail.com)",
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            InputField(
+                                value = phone,
+                                onValueChange = { phone = it },
+                                placeholder = "WhatsApp com DDD (ex: 11999999999)",
+                                keyboardType = KeyboardType.Phone,
+                                imeAction = ImeAction.Done,
+                                onImeAction = {
+                                    onGenerateInlinePix(name, uiState.lockedTrialEmail ?: email, phone)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(2.dp))
+
+                            CineAuthPillRowButton(
+                                title = if (uiState.isLoading) "Gerando QR Code PIX..." else "Gerar QR Code PIX • ${uiState.quote.formattedTotalAmount}",
+                                subtitle = if (uiState.quote.hasDiscount) "50% OFF + VIP + Brinde grátis aplicados" else "Pague pelo app do seu banco",
+                                icon = Icons.Default.QrCode2,
+                                highlighted = true,
+                                isLoading = uiState.isLoading,
+                                onClick = {
+                                    if (!uiState.isLoading) {
+                                        onGenerateInlinePix(name, uiState.lockedTrialEmail ?: email, phone)
+                                    }
+                                }
+                            )
+                        } else {
+                            // QR Code PIX gerado
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White,
+                                modifier = Modifier.size(188.dp)
+                            ) {
+                                val bmp = uiState.inlinePixQrBitmap
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "QR Code PIX",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(10.dp)
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        CircularProgressIndicator(color = CineAuthAccentBlue)
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "Valor do PIX: ${formatBrl(payment.amount)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CineAuthTextPrimary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Escaneie no app do banco • A TV libera automaticamente",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CineAuthTextSecondary,
+                                textAlign = TextAlign.Center
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CineCompactPillButton(
+                                    text = if (uiState.isCheckingPayment) "Verificando..." else "Já paguei • Verificar",
+                                    selected = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .focusRequester(primaryFocusRequester),
+                                    onClick = { onCheckPaymentManually(payment.email) }
+                                )
+                                CineCompactPillButton(
+                                    text = "Novo PIX",
+                                    modifier = Modifier.weight(0.75f),
+                                    onClick = onResetInlinePix
+                                )
+                            }
+                        }
+                    } else {
+                        // QR Checkout Web pelo celular
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color.White,
+                            modifier = Modifier.size(188.dp)
+                        ) {
+                            val bmp = uiState.checkoutQrBitmap
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "QR Code Checkout Web",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(10.dp)
+                                )
+                            } else {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                    CircularProgressIndicator(color = CineAuthAccentBlue)
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Aponte a câmera do celular para pagar ${uiState.quote.formattedTotalAmount}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CineAuthTextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+
+                        if (uiState.lockedTrialEmail == null) {
+                            InputField(
+                                value = email,
+                                onValueChange = { email = it },
+                                placeholder = "Gmail usado no pagamento (verificação manual)",
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Done,
+                                onImeAction = { onCheckPaymentManually(email) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        CineCompactPillButton(
+                            text = if (uiState.isCheckingPayment) "Verificando pagamento..." else "Já paguei • Verificar agora",
+                            selected = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(primaryFocusRequester),
+                            onClick = { onCheckPaymentManually(uiState.lockedTrialEmail ?: email) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Botão Pill inspirado na Imagem 1: superfície translúcida escura, ícone à esquerda,
+ * texto limpo e círculo com seta `→` à direita que acende no foco D-pad.
+ */
+@Composable
+private fun CineAuthPillRowButton(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+    accentColor: Color = CineAuthAccentBlueBright,
+    isLoading: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val bgColor = when {
+        focused -> AuthPillFocusedBg
+        highlighted -> Color(0xFF0E1B36).copy(alpha = 0.94f)
+        else -> AuthPillBg
+    }
+    val borderColor = when {
+        focused -> Color.White.copy(alpha = 0.92f)
+        highlighted -> accentColor.copy(alpha = 0.65f)
+        else -> AuthPillBorder
+    }
+    val arrowCircleBg = when {
+        focused || highlighted -> accentColor
+        else -> Color.White.copy(alpha = 0.08f)
+    }
+
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+        shape = CardDefaults.shape(RoundedCornerShape(999.dp)),
+        colors = CardDefaults.colors(
+            containerColor = bgColor,
+            focusedContainerColor = AuthPillFocusedBg
+        ),
+        border = CardDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, borderColor),
+                shape = RoundedCornerShape(999.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(999.dp)
+            )
+        ),
+        scale = CardDefaults.scale(focusedScale = 1.02f)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (focused || highlighted) Color.White else CineAuthAccentBlueSoft,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CineAuthTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                CineTvSecondaryButton(
-                    text = "← Voltar",
-                    enabled = !uiState.isLoading,
-                    onClick = onBack,
-                    modifier = Modifier.weight(0.65f)
-                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (focused) Color(0xFFDBEAFE) else CineAuthTextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(arrowCircleBg),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CineTvAuthFormContent(
-    uiState: CineTvAuthUiState,
-    initialFocusRequester: FocusRequester,
-    onValidateReferral: (String, String?) -> Unit,
-    onClearReferral: () -> Unit,
-    onSubmit: (email: String, password: String) -> Unit,
-    onToggleMode: () -> Unit,
-    onBackToPaywall: () -> Unit
+private fun CineCompactPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    accentBorder: Color? = null
 ) {
-    val lockedEmail = uiState.verifiedPaidEmail ?: uiState.lockedTrialEmail
-    var email by rememberSaveable(lockedEmail) { mutableStateOf(lockedEmail.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+    Button(
+        onClick = onClick,
+        modifier = modifier.height(36.dp),
+        shape = ButtonDefaults.shape(RoundedCornerShape(999.dp)),
+        colors = ButtonDefaults.colors(
+            containerColor = if (selected) CineAuthAccentBlue else AuthPillBg,
+            contentColor = Color.White,
+            focusedContainerColor = CineAuthAccentBlueBright,
+            focusedContentColor = Color.White
+        ),
+        border = ButtonDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    1.dp,
+                    accentBorder ?: if (selected) CineAuthAccentBlueSoft else AuthPillBorder
+                ),
+                shape = RoundedCornerShape(999.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(999.dp)
+            )
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
     ) {
-        CineEmblemBadge()
-
         Text(
-            text = when {
-                uiState.isSignUp && uiState.isTrialFlow -> "Teste Grátis • 20 Dias"
-                uiState.isSignUp -> "Criar Conta Principal (Host)"
-                else -> "Entrar no Cine Ultimate"
-            },
-            color = CineAuthTextPrimary,
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CineStatusPill(
+    text: String,
+    isError: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isError) Color(0xFF2D0E18) else Color(0xFF0A2420),
+        border = BorderStroke(
+            1.dp,
+            if (isError) Color(0xFFF87171).copy(alpha = 0.55f) else AuthEmerald.copy(alpha = 0.55f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (isError) Color(0xFFFECACA) else Color(0xFFA7F3D0),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             textAlign = TextAlign.Center
         )
+    }
+}
 
-        Text(
-            text = when {
-                uiState.verifiedPaidEmail != null && uiState.isSignUp ->
-                    "Pagamento aprovado! Crie sua senha para o Gmail ${uiState.verifiedPaidEmail}."
-                uiState.verifiedPaidEmail != null ->
-                    "Pagamento aprovado! Entre com a senha do seu Gmail ${uiState.verifiedPaidEmail}."
-                uiState.isSignUp && uiState.isTrialFlow ->
-                    "Informe seu Gmail (@gmail.com) e crie uma senha para liberar 20 dias grátis nesta TV."
-                uiState.isSignUp ->
-                    "Informe o mesmo Gmail usado no pagamento PIX de ${uiState.quote.formattedTotalAmount}."
-                else ->
-                    "Entre com o Gmail e senha da sua conta Cine Ultimate (funciona a mesma conta do celular)."
-            },
-            color = CineAuthTextSecondary,
-            fontSize = 12.sp,
-            lineHeight = 16.5.sp,
-            textAlign = TextAlign.Center
-        )
-
-        uiState.infoBanner?.let { info ->
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = CineAuthAccentBlue.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, CineAuthAccentBlueBright.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
+@Composable
+private fun CinePriceSummaryCard(
+    planInfo: CinePlanInfo,
+    quote: CineReferralQuote,
+    isQuoting: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF0A1429).copy(alpha = 0.90f),
+        border = BorderStroke(
+            1.dp,
+            if (quote.hasDiscount) AuthEmerald.copy(alpha = 0.55f) else AuthPillBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = info,
-                    color = Color(0xFF93C5FD),
-                    fontSize = 12.sp,
-                    lineHeight = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    text = if (quote.hasDiscount) "Plano VIP • 50% OFF" else planInfo.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (quote.hasDiscount) AuthEmerald else CineAuthTextPrimary,
+                    fontWeight = FontWeight.Bold
                 )
-            }
-        }
-
-        InputField(
-            value = email,
-            onValueChange = { if (lockedEmail == null) email = it },
-            placeholder = if (uiState.isSignUp && uiState.isTrialFlow) {
-                "Seu Gmail (@gmail.com)"
-            } else {
-                "Seu Gmail"
-            },
-            keyboardType = KeyboardType.Email,
-            imeAction = ImeAction.Next,
-            modifier = Modifier
-                .fillMaxWidth()
-                .focusRequester(initialFocusRequester)
-        )
-
-        InputField(
-            value = password,
-            onValueChange = { password = it },
-            placeholder = "Senha (mínimo 6 caracteres)",
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
-            imeAction = ImeAction.Done,
-            onImeAction = { onSubmit(email, password) },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        if (uiState.isSignUp) {
-            if (uiState.isTrialFlow && uiState.appliedReferralCode == null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF10B981).copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "🎁 Tem um código de indicação? Ganhe ${uiState.planInfo.discountPercent}% OFF (${uiState.planInfo.formattedDiscountedPrice}) + VIP (${uiState.planInfo.vipMaxProfiles} perfis & Temas VIP) + Brinde do Order Bump grátis!",
-                        color = Color(0xFFA7F3D0),
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                if (isQuoting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = CineAuthAccentBlueSoft
                     )
                 }
             }
 
-            CineReferralCodeSection(
-                appliedCode = uiState.appliedReferralCode,
-                planInfo = uiState.planInfo,
-                isValidating = uiState.isValidatingReferral,
-                referralMessage = uiState.referralMessage,
-                onApply = { code -> onValidateReferral(code, email) },
-                onClear = onClearReferral
-            )
-        }
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (quote.hasDiscount) {
+                    Text(
+                        text = quote.formattedAnchorAmount,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDecoration = TextDecoration.LineThrough
+                        ),
+                        color = CineAuthTextMuted
+                    )
+                }
+                Text(
+                    text = quote.formattedTotalAmount,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (quote.hasDiscount) AuthEmerald else Color.White,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "pagamento único",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CineAuthTextSecondary,
+                    modifier = Modifier.padding(bottom = 3.dp)
+                )
+            }
 
-        uiState.error?.let { CineErrorBanner(it) }
-
-        CineTvPrimaryButton(
-            text = when {
-                uiState.isLoading -> "Conectando..."
-                uiState.isSignUp && uiState.isTrialFlow -> "🎁 Ativar Teste Grátis de 20 Dias"
-                uiState.isSignUp -> "Criar Conta e Entrar"
-                else -> "Entrar no Cine Ultimate"
-            },
-            enabled = !uiState.isLoading,
-            onClick = { onSubmit(email, password) },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            CineTvSecondaryButton(
-                text = if (uiState.isSignUp) "Já tenho conta" else "Criar conta",
-                enabled = !uiState.isLoading,
-                onClick = onToggleMode,
-                modifier = Modifier.weight(1f)
-            )
-            CineTvSecondaryButton(
-                text = "← Pagamento PIX",
-                enabled = !uiState.isLoading,
-                onClick = onBackToPaywall,
-                modifier = Modifier.weight(1f)
+            Text(
+                text = if (quote.hasDiscount) {
+                    "Inclui até ${planInfo.vipMaxProfiles} perfis + Temas VIP + brinde grátis."
+                } else {
+                    "Inclui até ${planInfo.standardMaxProfiles} perfis • Use um código para 50% OFF + VIP (${planInfo.vipMaxProfiles} perfis)."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = CineAuthTextSecondary
             )
         }
     }
@@ -1049,71 +1161,92 @@ private fun CineTvAuthFormContent(
 
 @Composable
 private fun CineReferralCodeSection(
-    appliedCode: String?,
     planInfo: CinePlanInfo,
-    isValidating: Boolean,
+    appliedCode: String?,
     referralMessage: String?,
-    onApply: (String) -> Unit,
-    onClear: () -> Unit
+    isValidating: Boolean,
+    inputValue: String,
+    onInputChange: (String) -> Unit,
+    onApply: () -> Unit,
+    onClear: () -> Unit,
+    helperNote: String? = null
 ) {
-    var codeInput by rememberSaveable { mutableStateOf("") }
-
-    if (!appliedCode.isNullOrBlank()) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color(0xFF10B981).copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF081122).copy(alpha = 0.88f),
+        border = BorderStroke(
+            1.dp,
+            if (!appliedCode.isNullOrBlank()) AuthEmerald.copy(alpha = 0.55f) else AuthPillBorder
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "✓ Código $appliedCode aplicado (${planInfo.discountPercent}% OFF)",
-                        color = Color(0xFF6EE7B7),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = referralMessage
-                            ?: "VIP (até ${planInfo.vipMaxProfiles} perfis) + Order Bump Grátis!",
-                        color = Color(0xFFA7F3D0),
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp
+            Text(
+                text = "Código de indicação (${planInfo.discountPercent}% OFF + VIP)",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (!appliedCode.isNullOrBlank()) AuthEmerald else CineAuthTextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            if (!appliedCode.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "✓ Código $appliedCode ativo",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AuthEmerald,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (!referralMessage.isNullOrBlank()) {
+                            Text(
+                                text = referralMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFA7F3D0),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    CineCompactPillButton(
+                        text = "Remover",
+                        onClick = onClear
                     )
                 }
-                CineTvSecondaryButton(
-                    text = "Remover",
-                    onClick = onClear,
-                    modifier = Modifier.width(96.dp)
-                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    InputField(
+                        value = inputValue,
+                        onValueChange = onInputChange,
+                        placeholder = "Digite o código do amigo",
+                        imeAction = ImeAction.Done,
+                        onImeAction = onApply,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CineCompactPillButton(
+                        text = if (isValidating) "..." else "Aplicar",
+                        selected = true,
+                        onClick = { if (!isValidating) onApply() }
+                    )
+                }
+                if (!helperNote.isNullOrBlank()) {
+                    Text(
+                        text = helperNote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CineAuthTextSecondary
+                    )
+                }
             }
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            InputField(
-                value = codeInput,
-                onValueChange = { codeInput = it.uppercase() },
-                placeholder = "Código de indicação (${planInfo.discountPercent}% OFF)",
-                imeAction = ImeAction.Done,
-                onImeAction = { onApply(codeInput) },
-                modifier = Modifier.weight(1f)
-            )
-            CineTvSecondaryButton(
-                text = if (isValidating) "..." else "Aplicar",
-                enabled = !isValidating && codeInput.trim().length >= 3,
-                onClick = { onApply(codeInput) },
-                modifier = Modifier.width(104.dp)
-            )
         }
     }
 }
@@ -1129,377 +1262,103 @@ private fun CineOrderBumpCard(
     val checked = isGift || upsellSelected
     val upsell = planInfo.upsell
     val borderColor = when {
-        isGift -> Color(0xFF34D399)
+        isGift -> AuthEmerald
         checked -> CineAuthAccentBlueSoft
-        else -> CineAuthSecondaryBorder
+        else -> AuthPillBorder
     }
     val containerColor = when {
-        isGift -> Color(0xFF0B2922)
-        checked -> Color(0xFF132242)
-        else -> Color(0xFF0D1322)
+        isGift -> Color(0xFF0A2620)
+        checked -> Color(0xFF122447)
+        else -> Color(0xFF091122)
     }
 
     Card(
         onClick = { if (!isGift) onToggleUpsell(!upsellSelected) },
         modifier = Modifier.fillMaxWidth(),
-        shape = CardDefaults.shape(RoundedCornerShape(14.dp)),
+        shape = CardDefaults.shape(RoundedCornerShape(16.dp)),
         colors = CardDefaults.colors(
             containerColor = containerColor,
-            focusedContainerColor = if (isGift) Color(0xFF10382E) else Color(0xFF182B52)
+            focusedContainerColor = if (isGift) Color(0xFF0F362D) else Color(0xFF182F5C)
         ),
         border = CardDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.65f)),
-                shape = RoundedCornerShape(14.dp)
+                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f)),
+                shape = RoundedCornerShape(16.dp)
             ),
             focusedBorder = Border(
                 border = BorderStroke(2.dp, if (isGift) Color(0xFF6EE7B7) else Color.White),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(16.dp)
             )
         ),
         scale = CardDefaults.scale(focusedScale = 1.015f)
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isGift) Color(0xFF10B981).copy(alpha = 0.25f) else CineAuthAccentBlue.copy(alpha = 0.24f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isGift) Color(0xFF34D399).copy(alpha = 0.6f) else CineAuthAccentBlueSoft.copy(alpha = 0.45f)
-                )
-            ) {
-                Text(
-                    text = if (isGift) "🎁 BRINDE GRÁTIS COM INDICAÇÃO" else upsell.badge,
-                    color = if (isGift) Color(0xFF6EE7B7) else Color(0xFF93C5FD),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.6.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            when {
-                                isGift -> Color(0xFF10B981)
-                                checked -> CineAuthAccentBlueBright
-                                else -> Color.Transparent
-                            }
-                        )
-                        .border(
-                            1.5.dp,
-                            if (checked) Color.Transparent else Color(0xFF94A3B8),
-                            RoundedCornerShape(6.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (checked) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = upsell.name,
-                        color = Color.White,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (upsell.description.isNotBlank()) {
-                        Text(
-                            text = if (isGift) {
-                                "Incluído automaticamente sem custo extra com seu código de indicação!"
-                            } else {
-                                upsell.description
-                            },
-                            color = Color(0xFFAEBFD9),
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    if (isGift) {
-                        Text(
-                            text = upsell.formattedAmount,
-                            color = Color(0xFF94A3B8),
-                            fontSize = 10.5.sp,
-                            textDecoration = TextDecoration.LineThrough
-                        )
-                        Text(
-                            text = "GRÁTIS",
-                            color = Color(0xFF34D399),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    } else {
-                        Text(
-                            text = "+ ${upsell.formattedAmount}",
-                            color = if (checked) Color(0xFF93C5FD) else Color(0xFFE2E8F0),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CinePriceSummaryCard(
-    planInfo: CinePlanInfo,
-    quote: CineReferralQuote
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF0B111E),
-        border = BorderStroke(1.dp, CineAuthSecondaryBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (quote.hasDiscount) {
-                        "Plano Cine Ultimate (${quote.discountPercent}% OFF)"
-                    } else {
-                        "Plano Acesso Completo"
-                    },
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 11.5.sp
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (quote.hasDiscount) {
-                        Text(
-                            text = quote.formattedAnchorAmount,
-                            color = Color(0xFF64748B),
-                            fontSize = 11.sp,
-                            textDecoration = TextDecoration.LineThrough
-                        )
-                    }
-                    Text(
-                        text = quote.formattedBaseAmount,
-                        color = if (quote.hasDiscount) Color(0xFF6EE7B7) else Color(0xFFE2E8F0),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (planInfo.upsellEnabled && (quote.upsellSelected || quote.upsellIncludedFree)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = planInfo.upsell.name,
-                        color = Color(0xFFCBD5E1),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (quote.upsellIncludedFree) "GRÁTIS (R$ 0,00)" else "+ ${quote.formattedUpsellAmount}",
-                        color = if (quote.upsellIncludedFree) Color(0xFF34D399) else Color(0xFF93C5FD),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Row(
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(
+                        when {
+                            isGift -> Color(0xFF10B981)
+                            checked -> CineAuthAccentBlueBright
+                            else -> Color.Transparent
+                        }
+                    )
+                    .border(
+                        1.5.dp,
+                        if (checked) Color.Transparent else CineAuthTextMuted,
+                        RoundedCornerShape(6.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Total no PIX",
-                    color = Color.White,
-                    fontSize = 13.5.sp,
+                    text = if (isGift) "BRINDE GRÁTIS COM INDICAÇÃO" else upsell.badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isGift) AuthEmerald else CineAuthAccentBlueSoft,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = quote.formattedTotalAmount,
-                    color = if (quote.hasDiscount) Color(0xFF34D399) else Color(0xFF60A5FA),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    text = upsell.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CineAuthTextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = upsell.description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CineAuthTextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
 
-@Composable
-private fun CineEmblemBadge() {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(CineAuthAccentBlue.copy(alpha = 0.36f), Color(0xFF0D1422))
-                )
-            )
-            .border(
-                width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(CineAuthAccentBlueSoft.copy(alpha = 0.65f), Color.White.copy(alpha = 0.15f))
-                ),
-                shape = CircleShape
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.PlayArrow,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(22.dp)
-        )
-    }
-}
-
-@Composable
-private fun CineErrorBanner(message: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0x33C62828),
-        border = BorderStroke(1.dp, Color(0x66EF4444)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = message,
-            color = Color(0xFFFCA5A5),
-            fontSize = 12.sp,
-            lineHeight = 16.5.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-    }
-}
-
-@Composable
-private fun CineTvPrimaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        shape = ButtonDefaults.shape(RoundedCornerShape(14.dp)),
-        colors = ButtonDefaults.colors(
-            containerColor = CineAuthAccentBlue,
-            focusedContainerColor = CineAuthAccentBlueBright,
-            contentColor = Color.White,
-            focusedContentColor = Color.White,
-            disabledContainerColor = CineAuthAccentBlue.copy(alpha = 0.45f),
-            disabledContentColor = Color.White.copy(alpha = 0.6f)
-        ),
-        border = ButtonDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, CineAuthAccentBlueSoft.copy(alpha = 0.38f)),
-                shape = RoundedCornerShape(14.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, Color.White),
-                shape = RoundedCornerShape(14.dp)
-            )
-        ),
-        scale = ButtonDefaults.scale(focusedScale = 1.03f)
-    ) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                text = text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun CineTvSecondaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.height(44.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-        shape = ButtonDefaults.shape(RoundedCornerShape(14.dp)),
-        colors = ButtonDefaults.colors(
-            containerColor = CineAuthSecondaryBg,
-            focusedContainerColor = Color(0xFF1A2948),
-            contentColor = CineAuthTextPrimary,
-            focusedContentColor = Color.White,
-            disabledContainerColor = CineAuthSecondaryBg.copy(alpha = 0.45f),
-            disabledContentColor = CineAuthTextPrimary.copy(alpha = 0.5f)
-        ),
-        border = ButtonDefaults.border(
-            border = Border(
-                border = BorderStroke(1.dp, CineAuthSecondaryBorder),
-                shape = RoundedCornerShape(14.dp)
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(2.dp, CineAuthAccentBlueSoft),
-                shape = RoundedCornerShape(14.dp)
-            )
-        ),
-        scale = ButtonDefaults.scale(focusedScale = 1.02f)
-    ) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                text = text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
+                text = if (isGift) "GRÁTIS" else "+ ${upsell.formattedAmount}",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isGift) AuthEmerald else Color.White,
+                fontWeight = FontWeight.ExtraBold
             )
         }
     }

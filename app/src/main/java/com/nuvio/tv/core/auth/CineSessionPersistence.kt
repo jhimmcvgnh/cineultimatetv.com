@@ -29,8 +29,14 @@ data class SavedHostSession(
     val effectiveAmount: Double = 100.0,
     val formattedEffectiveAmount: String = "R$ 100,00"
 ) {
+    val hasReferralVipRewards: Boolean
+        get() = vipUnlocked || hasDiscount || !referredByCode.isNullOrBlank() || referralUsesCount > 0
+
     val resolvedMaxProfiles: Int
-        get() = resolveHostMaxProfiles(maxProfiles, vipUnlocked)
+        get() = resolveHostMaxProfiles(maxProfiles, hasReferralVipRewards)
+
+    val resolvedMaxSimultaneousScreens: Int
+        get() = if (hasReferralVipRewards) 4 else 2
 }
 
 fun resolveHostMaxProfiles(rawMaxProfiles: Int?, vipUnlocked: Boolean): Int {
@@ -82,6 +88,7 @@ object CineSessionPersistence {
             .getOrNull()
             ?.takeIf { it.userId.isNotBlank() && it.email.isNotBlank() && it.paidVerified }
         _hostSessionFlow.value = parsed
+        AdultContentGate.refreshState(parsed)
         return parsed
     }
 
@@ -91,16 +98,18 @@ object CineSessionPersistence {
             email = session.email.trim().lowercase(),
             referralCode = session.referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() },
             referredByCode = session.referredByCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() },
-            maxProfiles = resolveHostMaxProfiles(session.maxProfiles, session.vipUnlocked)
+            maxProfiles = resolveHostMaxProfiles(session.maxProfiles, session.hasReferralVipRewards)
         )
         if (normalized.userId.isBlank() || normalized.email.isBlank()) return
         CineAuthStorage.saveValue(KEY_HOST_SESSION, json.encodeToString(normalized))
         _hostSessionFlow.value = normalized
+        AdultContentGate.refreshState(normalized)
     }
 
     fun clearHostSession() {
         CineAuthStorage.saveValue(KEY_HOST_SESSION, null)
         _hostSessionFlow.value = null
+        AdultContentGate.clearVerification()
     }
 
     fun loadPaymentState(): PersistedPaymentState? {

@@ -2462,6 +2462,8 @@
     <string name="nav_discover">Descobrir</string>
     <string name="nav_search">Busca</string>
     <string name="nav_library">Biblioteca</string>
+    <string name="nav_referral">Indique 50%</string>
+    <string name="nav_cine_3d">Cine 3D</string>
     <string name="nav_addons">Addons</string>
     <string name="nav_movies">Filmes</string>
     <string name="nav_series">Séries</string>

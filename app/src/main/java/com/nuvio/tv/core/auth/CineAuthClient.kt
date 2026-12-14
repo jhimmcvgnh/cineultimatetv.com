@@ -985,7 +985,7 @@ class CineAuthClient @Inject constructor(
             statusCode = resp.status,
             fallbackEmail = normalized,
             defaultError = if (isTrial) {
-                "Não foi possível ativar o teste grátis de 20 dias nesta TV."
+                "Não foi possível ativar o teste grátis de 30 dias nesta TV."
             } else {
                 "Não foi possível criar sua conta. Verifique se o PIX foi aprovado."
             }

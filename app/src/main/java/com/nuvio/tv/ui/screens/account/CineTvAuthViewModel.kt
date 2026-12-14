@@ -405,7 +405,7 @@ class CineTvAuthViewModel @Inject constructor(
         if (current.isTrialExpired && !current.lockedTrialEmail.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
-                    error = "Os 20 dias do Teste Grátis (${current.lockedTrialEmail}) já terminaram! Pague ${current.quote.formattedTotalAmount} via PIX usando obrigatoriamente o Gmail ${current.lockedTrialEmail}."
+                    error = "Os 30 dias do Teste Grátis (${current.lockedTrialEmail}) já terminaram! Pague ${current.quote.formattedTotalAmount} via PIX usando obrigatoriamente o Gmail ${current.lockedTrialEmail}."
                 )
             }
             return
@@ -674,7 +674,7 @@ class CineTvAuthViewModel @Inject constructor(
         }
         if (state.isSignUp && state.isTrialFlow && !cleanEmail.endsWith("@gmail.com")) {
             _uiState.update {
-                it.copy(error = "Para ativar o Teste Grátis de 20 dias, informe obrigatoriamente um endereço @gmail.com.")
+                it.copy(error = "Para ativar o Teste Grátis de 30 dias, informe obrigatoriamente um endereço @gmail.com.")
             }
             return
         }

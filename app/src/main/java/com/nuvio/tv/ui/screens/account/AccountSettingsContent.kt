@@ -296,7 +296,7 @@ private fun PlanAndVipStatusCard(
         hostSession?.isTrial == true -> {
             val days = hostSession.trialDaysRemaining
             if (days > 0) "Teste Grátis Ativo • Restam $days dia(s)"
-            else "Teste Grátis Ativo (20 dias)"
+            else "Teste Grátis Ativo (30 dias)"
         }
         else -> "Plano Acesso Completo Ativo"
     }
@@ -349,11 +349,12 @@ private fun PlanAndVipStatusCard(
                 modifier = Modifier.size(16.dp),
                 tint = if (vipUnlocked) Color(0xFFFBBF24) else NuvioTheme.colors.TextTertiary
             )
+            val maxScreens = hostSession?.resolvedMaxSimultaneousScreens ?: if (vipUnlocked) 4 else 2
             Text(
                 text = if (vipUnlocked) {
-                    "VIP Liberado • até $maxProfiles perfis + Temas VIP"
+                    "VIP Liberado • até $maxScreens telas simultâneas • $maxProfiles perfis • Ícones, Cores VIP e +18"
                 } else {
-                    "Plano Padrão • até $maxProfiles perfis (aplique indicação para liberar ${planInfo.vipMaxProfiles} perfis + Temas VIP)"
+                    "Plano Padrão • até $maxScreens telas • $maxProfiles perfis (aplique indicação 50% para liberar VIP completo)"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (vipUnlocked) Color(0xFFFDE68A) else NuvioTheme.colors.TextSecondary,

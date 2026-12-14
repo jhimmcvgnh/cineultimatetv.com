@@ -69,7 +69,7 @@ class MemberAccessRepository @Inject constructor(
         AccessInputs(
             debugTier = debugTier,
             authState = authState,
-            vipUnlocked = hostSession?.vipUnlocked == true,
+            vipUnlocked = hostSession?.hasReferralVipRewards == true,
             generation = generation
         )
     }

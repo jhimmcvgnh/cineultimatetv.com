@@ -210,7 +210,7 @@ class AuthManager @Inject constructor(
                     } else {
                         clearLocalCineSessionAfterInvalidation()
                         _cineAuthError.value =
-                            "Seu teste grátis de 20 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${saved.email}."
+                            "Seu teste grátis de 30 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${saved.email}."
                     }
                 }
             } else {
@@ -345,7 +345,7 @@ class AuthManager @Inject constructor(
                     clearLocalCineSessionAfterInvalidation()
                     refreshDeviceTrialLock()
                     _cineAuthError.value = if (info.isTrialExpired) {
-                        "Seu teste grátis de 20 dias para ${currentSaved.email} encerrou! Realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o mesmo Gmail (${currentSaved.email})."
+                        "Seu teste grátis de 30 dias para ${currentSaved.email} encerrou! Realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o mesmo Gmail (${currentSaved.email})."
                     } else {
                         "Acesso negado: Este Gmail (${currentSaved.email}) não possui pagamento aprovado de ${cineAuthClient.currentFormattedPrice()}."
                     }
@@ -394,7 +394,7 @@ class AuthManager @Inject constructor(
                 refreshDeviceTrialLock()
                 clearLocalCineSessionAfterInvalidation()
                 _cineAuthError.value =
-                    "Seu teste grátis de 20 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${currentSaved.email}."
+                    "Seu teste grátis de 30 dias terminou! Para voltar a assistir, realize o pagamento único de ${cineAuthClient.currentFormattedPrice()} usando obrigatoriamente o Gmail ${currentSaved.email}."
                 lastEntitlementValidResult = false
                 lastEntitlementValidatedAtMs = SystemClock.elapsedRealtime()
                 return@withLock false
@@ -551,7 +551,7 @@ class AuthManager @Inject constructor(
         if (result.isFailure) {
             val ex = result.exceptionOrNull()
             val msg = ex?.message ?: if (isTrial) {
-                "Não foi possível ativar o teste grátis de 20 dias nesta TV."
+                "Não foi possível ativar o teste grátis de 30 dias nesta TV."
             } else {
                 "Acesso negado: O Gmail $normalized não possui pagamento PIX de ${cineAuthClient.currentFormattedPrice()} aprovado."
             }

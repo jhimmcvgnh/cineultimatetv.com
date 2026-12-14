@@ -49,9 +49,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -416,6 +418,8 @@ open class MainActivity : ComponentActivity() {
             }
             val hasSeenAuthQrOnFirstLaunch by hasSeenAuthQrFlow.collectAsState(initial = null)
             val authState by authManager.authState.collectAsState()
+            val hostSession by authManager.hostSession.collectAsState()
+            val hasReferral50Rewards = hostSession?.hasReferralVipRewards == true
             val context = LocalContext.current
 
             LaunchedEffect(authSessionNoticeDataStore, context) {
@@ -1037,6 +1041,7 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
+                            add(Screen.Referral.route)
                             add(Screen.Settings.route)
                             if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
                                 add(Screen.Discover.route)
@@ -1048,14 +1053,19 @@ open class MainActivity : ComponentActivity() {
                     val strNavDiscover = stringResource(R.string.nav_discover)
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
+                    val strNavReferral = stringResource(R.string.nav_referral)
+                    val strNavCine3d = stringResource(R.string.nav_cine_3d)
                     val strNavSettings = stringResource(R.string.nav_settings)
                     val drawerItems = remember(
                         strNavHome,
                         strNavDiscover,
                         strNavSearch,
                         strNavLibrary,
+                        strNavReferral,
+                        strNavCine3d,
                         strNavSettings,
-                        discoverLocation
+                        discoverLocation,
+                        hasReferral50Rewards
                     ) {
                         buildList {
                             add(
@@ -1088,6 +1098,22 @@ open class MainActivity : ComponentActivity() {
                                     iconRes = R.raw.sidebar_library
                                 )
                             )
+                            add(
+                                DrawerItem(
+                                    route = Screen.Referral.route,
+                                    label = strNavReferral,
+                                    icon = Icons.Default.CardGiftcard
+                                )
+                            )
+                            if (hasReferral50Rewards) {
+                                add(
+                                    DrawerItem(
+                                        route = CINE_3D_DRAWER_ROUTE,
+                                        label = strNavCine3d,
+                                        icon = Icons.Default.ViewInAr
+                                    )
+                                )
+                            }
                             add(
                                 DrawerItem(
                                     route = Screen.Settings.route,
@@ -1149,6 +1175,27 @@ open class MainActivity : ComponentActivity() {
                             focusedSplashTheme = null
                             hasSelectedProfileThisSession = false
                         }
+                        val handleDrawerNavigate: (String) -> Unit = { targetRoute ->
+                            if (targetRoute == CINE_3D_DRAWER_ROUTE) {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(CINE_3D_DOWNLOAD_URL)
+                                ).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                runCatching {
+                                    startActivity(intent)
+                                }.onFailure {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Abra no navegador: $CINE_3D_DOWNLOAD_URL",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } else {
+                                optimisticRoute = targetRoute
+                            }
+                        }
                         Box(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(LocalNavViewModelStoreOwner provides navViewModelStoreOwner) {
                                 if (modernSidebarEnabled) {
@@ -1169,7 +1216,7 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                                         showProfileSelector = profiles.size > 1,
                                         onSwitchProfile = handleSwitchProfile,
-                                        onNavigate = { optimisticRoute = it },
+                                        onNavigate = handleDrawerNavigate,
                                         onExitApp = handleExitApp
                                     )
                                 } else {
@@ -1188,7 +1235,7 @@ open class MainActivity : ComponentActivity() {
                                         activeProfileAvatarImageUrl = activeProfileAvatarImageUrl,
                                         showProfileSelector = profiles.size > 1,
                                         onSwitchProfile = handleSwitchProfile,
-                                        onNavigate = { optimisticRoute = it },
+                                        onNavigate = handleDrawerNavigate,
                                         onExitApp = handleExitApp
                                     )
                                 }
@@ -2372,11 +2419,18 @@ private fun CollapsedSidebarPill(
     }
 }
 
+private const val CINE_3D_DRAWER_ROUTE = "external_cine_3d"
+private const val CINE_3D_DOWNLOAD_URL =
+    "https://www.mediafire.com/file/dlc9p7fdppoe52z/cine_3d_ultimate_dowload_pc.rar/file"
+
 private fun navigateToDrawerRoute(
     navController: NavHostController,
     currentRoute: String?,
     targetRoute: String
 ) {
+    if (targetRoute == CINE_3D_DRAWER_ROUTE) {
+        return
+    }
     if (currentRoute == targetRoute) {
         if (targetRoute == Screen.Home.route) {
             // Scroll Home to top by clearing saved focus/scroll state on the ViewModel.

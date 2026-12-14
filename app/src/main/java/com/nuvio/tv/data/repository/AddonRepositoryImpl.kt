@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+import com.nuvio.tv.core.auth.AdultContentGate
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.sync.AddonSyncService
 import javax.inject.Inject
@@ -227,15 +228,30 @@ class AddonRepositoryImpl(
         }
     }
 
+    private data class InstalledAddonsInputs(
+        val urls: List<String>,
+        val userNames: Map<String, String>,
+        val enabledStates: Map<String, Boolean>,
+        val adultUnlocked: Boolean
+    )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val installedAddonsFlow: kotlinx.coroutines.flow.StateFlow<List<Addon>> =
         combine(
             preferences.installedAddonUrls,
             preferences.userSetNames,
             preferences.addonEnabledStates,
-            manifestCacheRevision
-        ) { urls, names, enabledStates, _ -> Triple(urls, names, enabledStates) }
-        .flatMapLatest { (urls, userNames, enabledStates) ->
+            manifestCacheRevision,
+            AdultContentGate.adultAddonsUnlockedFlow
+        ) { urls, names, enabledStates, _, adultUnlocked ->
+            InstalledAddonsInputs(
+                urls = if (adultUnlocked) urls else urls.filterNot { AdultContentGate.isAdultAddonUrl(it) },
+                userNames = names,
+                enabledStates = enabledStates,
+                adultUnlocked = adultUnlocked
+            )
+        }
+        .flatMapLatest { (urls, userNames, enabledStates, _) ->
             flow {
                 manifestCacheLoaded.await()
                 if (urls.isEmpty()) {
@@ -325,6 +341,10 @@ class AddonRepositoryImpl(
 
     override suspend fun addAddon(url: String) {
         val cleanUrl = canonicalizeUrl(url)
+        if (AdultContentGate.isAdultAddonUrl(cleanUrl) && !AdultContentGate.adultAddonsUnlockedFlow.value) {
+            Log.w(TAG, "Blocked +18 addon installation prior to verified age/VIP unlock: $cleanUrl")
+            return
+        }
         if (!preferences.addAddon(cleanUrl)) return
         triggerRemoteSync()
     }

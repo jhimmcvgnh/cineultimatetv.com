@@ -76,6 +76,7 @@ class AccountViewModel @Inject constructor(
     private val providerCredentialSyncService: ProviderCredentialSyncService,
     private val pluginManager: PluginManager,
     private val addonRepository: AddonRepositoryImpl,
+    private val catalogRepository: com.nuvio.tv.domain.repository.CatalogRepository,
     private val watchProgressRepository: WatchProgressRepositoryImpl,
     private val libraryRepository: LibraryRepositoryImpl,
     private val watchProgressPreferences: WatchProgressPreferences,
@@ -92,6 +93,8 @@ class AccountViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(AccountUiState())
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
     val hostSession = authManager.hostSession
+    val adultAddonsUnlocked = com.nuvio.tv.core.auth.AdultContentGate.adultAddonsUnlockedFlow
+    val adultVerification = com.nuvio.tv.core.auth.AdultContentGate.verificationFlow
     private var qrLoginPollJob: Job? = null
     private var activeQrLoginTraceId: Long? = null
     private var activeQrLoginDiagnostics: AuthDiagnosticsSession? = null
@@ -915,6 +918,113 @@ class AccountViewModel @Inject constructor(
             watchProgressRepository.isSyncingFromRemote = false
             libraryRepository.isSyncingFromRemote = false
             return Result.failure(e)
+        }
+    }
+
+    fun verifyAdultAgeAndUnlockAddons(
+        cpf: String,
+        day: String,
+        month: String,
+        year: String
+    ) {
+        val session = authManager.hostSession.value
+            ?: com.nuvio.tv.core.auth.CineSessionPersistence.loadHostSession()
+        if (session == null) {
+            _uiState.update {
+                it.copy(
+                    adultVerificationError = "Entre na sua conta antes de verificar a idade.",
+                    adultVerificationMessage = null
+                )
+            }
+            return
+        }
+        if (!session.hasReferralVipRewards) {
+            _uiState.update {
+                it.copy(
+                    adultVerificationError = "Benefício exclusivo para contas que usaram ou indicaram um código de 50% OFF.",
+                    adultVerificationMessage = null
+                )
+            }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isVerifyingAdultAge = true,
+                adultVerificationError = null,
+                adultVerificationMessage = null
+            )
+        }
+
+        viewModelScope.launch {
+            when (
+                val validation = com.nuvio.tv.core.auth.CpfAgeValidator.validate(
+                    userId = session.userId,
+                    rawCpf = cpf,
+                    dayInput = day,
+                    monthInput = month,
+                    yearInput = year
+                )
+            ) {
+                is com.nuvio.tv.core.auth.CpfAgeValidationResult.Invalid -> {
+                    _uiState.update {
+                        it.copy(
+                            isVerifyingAdultAge = false,
+                            adultVerificationError = validation.reason,
+                            adultVerificationMessage = null
+                        )
+                    }
+                }
+                is com.nuvio.tv.core.auth.CpfAgeValidationResult.Valid -> {
+                    com.nuvio.tv.core.auth.AdultContentGate.saveVerified(
+                        userId = session.userId,
+                        verificationHash = validation.verificationHash,
+                        enabled = true
+                    )
+                    com.nuvio.tv.core.auth.AdultContentGate.ADULT_ADDON_URLS.forEach { url ->
+                        runCatching { addonRepository.addAddon(url) }
+                    }
+                    catalogRepository.clearMemoryCache()
+                    _uiState.update {
+                        it.copy(
+                            isVerifyingAdultAge = false,
+                            adultVerificationError = null,
+                            adultVerificationMessage = "✓ Idade +18 confirmada! Os 3 addons adultos foram liberados nos catálogos e na busca (seu CPF não foi salvo)."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun setAdultAddonsEnabled(enabled: Boolean) {
+        val session = authManager.hostSession.value
+            ?: com.nuvio.tv.core.auth.CineSessionPersistence.loadHostSession()
+        if (session == null || !session.hasReferralVipRewards) return
+        if (!com.nuvio.tv.core.auth.AdultContentGate.isVerifiedForUser(session.userId)) return
+
+        viewModelScope.launch {
+            com.nuvio.tv.core.auth.AdultContentGate.setAdultAddonsEnabled(enabled)
+            if (enabled) {
+                com.nuvio.tv.core.auth.AdultContentGate.ADULT_ADDON_URLS.forEach { url ->
+                    runCatching { addonRepository.addAddon(url) }
+                }
+            } else {
+                com.nuvio.tv.core.auth.AdultContentGate.ADULT_ADDON_URLS.forEach { url ->
+                    runCatching { addonRepository.removeAddon(url) }
+                }
+            }
+            catalogRepository.clearMemoryCache()
+            _uiState.update {
+                it.copy(
+                    adultVerificationError = null,
+                    adultVerificationMessage = if (enabled) {
+                        "Addons +18 reativados nos catálogos e na busca."
+                    } else {
+                        "Addons +18 ocultados e bloqueados em todo o app."
+                    }
+                )
+            }
         }
     }
 

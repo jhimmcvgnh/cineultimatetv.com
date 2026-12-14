@@ -308,9 +308,17 @@ fun ThemeSettingsContent(
             ) {
                 SettingsActionRow(
                     title = stringResource(R.string.appearance_app_icon_and_banner),
-                    subtitle = stringResource(R.string.appearance_app_icon_and_banner_subtitle),
-                    value = appIconState.selected.localizedName(),
-                    enabled = appIconState.pending == null,
+                    subtitle = if (uiState.isVipUnlocked) {
+                        stringResource(R.string.appearance_app_icon_and_banner_subtitle)
+                    } else {
+                        "Use um código de indicação 50% OFF para liberar todos os ícones exclusivos do app."
+                    },
+                    value = if (uiState.isVipUnlocked) {
+                        appIconState.selected.localizedName()
+                    } else {
+                        "${appIconState.selected.localizedName()} (VIP 50%)"
+                    },
+                    enabled = uiState.isVipUnlocked && appIconState.pending == null,
                     onClick = {
                         viewModel.onEvent(ThemeSettingsEvent.DismissAppIconFailure)
                         showAppIconDialog = true

@@ -1264,6 +1264,12 @@ private fun PlaybackNavHost(
             )
         }
 
+        composable(Screen.Referral.route) {
+            com.nuvio.tv.ui.screens.account.ReferralHubScreen(
+                showBuiltInHeader = !hideBuiltInHeaders
+            )
+        }
+
         composable(Screen.Settings.route) {
             SettingsScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,

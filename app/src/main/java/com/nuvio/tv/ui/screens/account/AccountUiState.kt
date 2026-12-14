@@ -58,5 +58,8 @@ data class AccountUiState(
     val isRefreshingAccountStatus: Boolean = false,
     val isApplyingReferral: Boolean = false,
     val referralFeedbackMessage: String? = null,
-    val referralErrorMessage: String? = null
+    val referralErrorMessage: String? = null,
+    val isVerifyingAdultAge: Boolean = false,
+    val adultVerificationMessage: String? = null,
+    val adultVerificationError: String? = null
 )
