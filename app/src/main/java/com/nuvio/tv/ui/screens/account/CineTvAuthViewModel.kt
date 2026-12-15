@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.auth.CineAuthClient
+import com.nuvio.tv.core.auth.CineCheckoutPlanType
 import com.nuvio.tv.core.auth.CinePixPaymentResult
 import com.nuvio.tv.core.auth.CinePlanInfo
 import com.nuvio.tv.core.auth.CineReferralQuote
@@ -38,11 +39,27 @@ enum class CineTvAuthMode {
     PAYWALL,
     QR_CHECKOUT,
     INLINE_PIX,
+    PAYMENT_CONFIRMED_ANIM,
+    PAYMENT_REWARDS,
     AUTH_FORM
+}
+
+enum class CinePaymentQuizStep {
+    CHOOSE_PLAN,
+    ENTER_NAME,
+    ENTER_EMAIL,
+    ENTER_PHONE,
+    REFERRAL_AND_EXTRAS,
+    PIX_QR
 }
 
 data class CineTvAuthUiState(
     val mode: CineTvAuthMode = CineTvAuthMode.PAYWALL,
+    val selectedPlan: CineCheckoutPlanType = CineCheckoutPlanType.LIFETIME,
+    val quizStep: CinePaymentQuizStep = CinePaymentQuizStep.CHOOSE_PLAN,
+    val quizName: String = "",
+    val quizEmail: String = "",
+    val quizPhone: String = "",
     val planInfo: CinePlanInfo = CinePlanInfo(),
     val quote: CineReferralQuote = CineReferralQuote(),
     val priceLabel: String = "R$ 100,00",
@@ -65,6 +82,10 @@ data class CineTvAuthUiState(
     val confirmedPaidEmail: String? = null,
     val confirmedPaidHasAccount: Boolean = false,
     val confirmedPaymentId: String? = null,
+    val confirmedPlanType: CineCheckoutPlanType = CineCheckoutPlanType.LIFETIME,
+    val confirmedAmountPaid: Double = 100.0,
+    val confirmedHadReferralDiscount: Boolean = false,
+    val confirmedHadUpsell: Boolean = false,
     val inlinePixPayment: CinePixPaymentResult? = null,
     val inlinePixQrBitmap: Bitmap? = null,
     val isCheckingPayment: Boolean = false
@@ -95,8 +116,30 @@ class CineTvAuthViewModel @Inject constructor(
     private fun computeFallbackQuote(
         plan: CinePlanInfo,
         referralCode: String?,
-        upsellSelected: Boolean
+        upsellSelected: Boolean,
+        selectedPlan: CineCheckoutPlanType = _uiState.value.selectedPlan
     ): CineReferralQuote {
+        if (!selectedPlan.supportsReferralDiscount) {
+            val baseAmount = selectedPlan.defaultAmount
+            val upsellCost = if (upsellSelected && plan.upsellEnabled) plan.upsell.amount else 0.0
+            val total = baseAmount + upsellCost
+            return CineReferralQuote(
+                anchorAmount = baseAmount,
+                formattedAnchorAmount = formatBrl(baseAmount),
+                baseAmount = baseAmount,
+                formattedBaseAmount = formatBrl(baseAmount),
+                discountPercent = 0,
+                hasDiscount = false,
+                appliedCode = null,
+                upsellSelected = upsellSelected && plan.upsellEnabled,
+                upsellIncludedFree = false,
+                upsellId = if (plan.upsellEnabled && upsellSelected) plan.upsell.id else null,
+                upsellAmount = upsellCost,
+                formattedUpsellAmount = formatBrl(upsellCost),
+                totalAmount = total,
+                formattedTotalAmount = formatBrl(total)
+            )
+        }
         val cleanCode = referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
         val hasDiscount = cleanCode != null
         val baseAmount = if (hasDiscount) plan.discountedAmount else plan.amount
@@ -235,6 +278,21 @@ class CineTvAuthViewModel @Inject constructor(
 
     private suspend fun refreshQuoteInternal(emailOverride: String? = null) {
         val snapshot = _uiState.value
+        if (!snapshot.selectedPlan.supportsReferralDiscount) {
+            val plan = cineAuthClient.planInfo.value
+            _uiState.update { state ->
+                state.copy(
+                    isQuoting = false,
+                    planInfo = plan,
+                    priceLabel = plan.formattedPrice,
+                    quote = computeFallbackQuote(plan, null, state.upsellSelected, state.selectedPlan)
+                )
+            }
+            if (_uiState.value.mode == CineTvAuthMode.QR_CHECKOUT) {
+                regenerateCheckoutQrWithCurrentState()
+            }
+            return
+        }
         val hasCode = !snapshot.appliedReferralCode.isNullOrBlank()
         val effectiveUpsell = snapshot.planInfo.upsellEnabled && (hasCode || snapshot.upsellSelected)
         _uiState.update { it.copy(isQuoting = true) }
@@ -253,7 +311,11 @@ class CineTvAuthViewModel @Inject constructor(
                         isQuoting = false,
                         planInfo = plan,
                         priceLabel = plan.formattedPrice,
-                        quote = quote,
+                        quote = if (state.selectedPlan.supportsReferralDiscount) {
+                            quote
+                        } else {
+                            computeFallbackQuote(plan, null, state.upsellSelected, state.selectedPlan)
+                        },
                         appliedReferralCode = quote.appliedCode ?: state.appliedReferralCode.takeIf { quote.hasDiscount }
                     )
                 }
@@ -267,7 +329,7 @@ class CineTvAuthViewModel @Inject constructor(
                     state.copy(
                         isQuoting = false,
                         planInfo = plan,
-                        quote = computeFallbackQuote(plan, state.appliedReferralCode, state.upsellSelected)
+                        quote = computeFallbackQuote(plan, state.appliedReferralCode, state.upsellSelected, state.selectedPlan)
                     )
                 }
             }
@@ -275,12 +337,18 @@ class CineTvAuthViewModel @Inject constructor(
     }
 
     fun validateReferralCode(codeInput: String, emailInput: String? = null) {
+        val state = _uiState.value
+        if (state.mode != CineTvAuthMode.AUTH_FORM && !state.selectedPlan.supportsReferralDiscount) {
+            _uiState.update {
+                it.copy(error = "O código de desconto 50% OFF funciona somente no Plano Vitalício (R$ 100,00 → R$ 50,00).")
+            }
+            return
+        }
         val cleanCode = codeInput.trim().uppercase()
         if (cleanCode.length < 3) {
             _uiState.update { it.copy(error = "Informe um código de indicação válido.") }
             return
         }
-        val state = _uiState.value
         val emailToSend = (state.lockedTrialEmail ?: emailInput)?.trim()?.lowercase()?.takeIf { it.contains("@") }
         _uiState.update { it.copy(isValidatingReferral = true, error = null) }
         viewModelScope.launch {
@@ -342,20 +410,181 @@ class CineTvAuthViewModel @Inject constructor(
     fun setUpsellSelected(selected: Boolean) {
         val state = _uiState.value
         if (!state.planInfo.upsellEnabled) return
-        if (state.quote.hasDiscount || !state.appliedReferralCode.isNullOrBlank()) {
+        if (state.selectedPlan.supportsReferralDiscount && (state.quote.hasDiscount || !state.appliedReferralCode.isNullOrBlank())) {
             return
         }
         _uiState.update { s ->
             s.copy(
                 upsellSelected = selected,
                 error = null,
-                quote = computeFallbackQuote(s.planInfo, null, selected)
+                quote = computeFallbackQuote(s.planInfo, s.appliedReferralCode, selected, s.selectedPlan)
             )
         }
         persistPaymentState()
         viewModelScope.launch {
             refreshQuoteInternal()
         }
+    }
+
+    fun selectCheckoutPlan(planType: CineCheckoutPlanType) {
+        _uiState.update { s ->
+            val effectiveCode = if (planType.supportsReferralDiscount) s.appliedReferralCode else null
+            val nextUpsell = if (!planType.supportsReferralDiscount && s.quote.upsellIncludedFree) false else s.upsellSelected
+            s.copy(
+                selectedPlan = planType,
+                upsellSelected = nextUpsell,
+                error = null,
+                quote = computeFallbackQuote(s.planInfo, effectiveCode, nextUpsell, planType)
+            )
+        }
+        viewModelScope.launch {
+            refreshQuoteInternal()
+        }
+    }
+
+    fun advanceQuizFromPlan() {
+        _uiState.update {
+            it.copy(
+                quizStep = CinePaymentQuizStep.ENTER_NAME,
+                error = null
+            )
+        }
+    }
+
+    fun submitQuizName(nameInput: String) {
+        val cleanName = nameInput.trim()
+        if (cleanName.length < 2) {
+            _uiState.update { it.copy(error = "Informe seu nome completo para continuar.") }
+            return
+        }
+        val state = _uiState.value
+        val nextStep = if (!state.lockedTrialEmail.isNullOrBlank()) {
+            CinePaymentQuizStep.ENTER_PHONE
+        } else {
+            CinePaymentQuizStep.ENTER_EMAIL
+        }
+        _uiState.update {
+            it.copy(
+                quizName = cleanName,
+                quizEmail = state.lockedTrialEmail ?: it.quizEmail,
+                quizStep = nextStep,
+                error = null
+            )
+        }
+    }
+
+    fun submitQuizEmail(emailInput: String) {
+        val locked = _uiState.value.lockedTrialEmail
+        val cleanEmail = (locked ?: emailInput).trim().lowercase()
+        if (!cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+            _uiState.update { it.copy(error = "Informe um endereço de Gmail válido.") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                quizEmail = cleanEmail,
+                quizStep = CinePaymentQuizStep.ENTER_PHONE,
+                error = null
+            )
+        }
+    }
+
+    fun submitQuizPhone(phoneInput: String) {
+        val cleanPhone = phoneInput.trim()
+        if (cleanPhone.filter { it.isDigit() }.length < 8) {
+            _uiState.update { it.copy(error = "Informe seu telefone/WhatsApp com DDD.") }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                quizPhone = cleanPhone,
+                quizStep = CinePaymentQuizStep.REFERRAL_AND_EXTRAS,
+                error = null
+            )
+        }
+    }
+
+    fun goToPreviousQuizStep() {
+        val state = _uiState.value
+        if (state.mode == CineTvAuthMode.QR_CHECKOUT) {
+            openInlinePixMode(resetQuizToStart = false)
+            return
+        }
+        when (state.quizStep) {
+            CinePaymentQuizStep.CHOOSE_PLAN -> returnToPaywall()
+            CinePaymentQuizStep.ENTER_NAME -> _uiState.update {
+                it.copy(quizStep = CinePaymentQuizStep.CHOOSE_PLAN, error = null)
+            }
+            CinePaymentQuizStep.ENTER_EMAIL -> _uiState.update {
+                it.copy(quizStep = CinePaymentQuizStep.ENTER_NAME, error = null)
+            }
+            CinePaymentQuizStep.ENTER_PHONE -> _uiState.update {
+                val prev = if (!it.lockedTrialEmail.isNullOrBlank()) {
+                    CinePaymentQuizStep.ENTER_NAME
+                } else {
+                    CinePaymentQuizStep.ENTER_EMAIL
+                }
+                it.copy(quizStep = prev, error = null)
+            }
+            CinePaymentQuizStep.REFERRAL_AND_EXTRAS -> _uiState.update {
+                it.copy(quizStep = CinePaymentQuizStep.ENTER_PHONE, error = null)
+            }
+            CinePaymentQuizStep.PIX_QR -> {
+                stopAllPolling()
+                _uiState.update {
+                    it.copy(
+                        quizStep = CinePaymentQuizStep.REFERRAL_AND_EXTRAS,
+                        inlinePixPayment = null,
+                        inlinePixQrBitmap = null,
+                        error = null,
+                        infoBanner = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun confirmQuizAndGeneratePix() {
+        val state = _uiState.value
+        generateInlinePix(
+            name = state.quizName,
+            email = state.lockedTrialEmail ?: state.quizEmail,
+            phone = state.quizPhone
+        )
+    }
+
+    fun finishPaymentConfirmationAnimation() {
+        _uiState.update { state ->
+            if (state.mode == CineTvAuthMode.PAYMENT_CONFIRMED_ANIM) {
+                state.copy(mode = CineTvAuthMode.PAYMENT_REWARDS, error = null)
+            } else {
+                state
+            }
+        }
+    }
+
+    fun proceedToAccountSetupAfterRewards() {
+        val state = _uiState.value
+        val email = state.confirmedPaidEmail ?: state.verifiedPaidEmail
+        _uiState.update {
+            it.copy(
+                mode = CineTvAuthMode.AUTH_FORM,
+                verifiedPaidEmail = email,
+                isSignUp = !it.confirmedPaidHasAccount,
+                isTrialFlow = false,
+                error = null,
+                infoBanner = if (!it.confirmedPaidHasAccount) {
+                    "Crie uma senha para ativar sua conta (${email.orEmpty()})."
+                } else {
+                    "Entre com sua senha cadastrada para ${email.orEmpty()}."
+                }
+            )
+        }
+        persistPaymentState()
+    }
+
+    fun returnToPurchaseOptionsFromRewards() {
+        openInlinePixMode(resetQuizToStart = true)
     }
 
     fun clearError() {
@@ -424,15 +653,19 @@ class CineTvAuthViewModel @Inject constructor(
 
     private fun buildCheckoutWebUrl(
         sessionId: String,
+        planType: CineCheckoutPlanType,
         lockedEmail: String?,
         referralCode: String?,
         upsellSelected: Boolean
     ): String = buildString {
-        append("${CineBackendConfig.checkoutUrl}?session=$sessionId")
+        append("${CineBackendConfig.checkoutUrl}?session=$sessionId&plan=${planType.id}")
+        if (planType.durationMonths != null) {
+            append("&durationMonths=${planType.durationMonths}")
+        }
         if (!lockedEmail.isNullOrBlank()) {
             append("&email=${URLEncoder.encode(lockedEmail, "UTF-8")}&lockEmail=1")
         }
-        if (!referralCode.isNullOrBlank()) {
+        if (planType.supportsReferralDiscount && !referralCode.isNullOrBlank()) {
             append("&code=${URLEncoder.encode(referralCode.trim().uppercase(), "UTF-8")}")
         }
         if (upsellSelected) {
@@ -445,9 +678,12 @@ class CineTvAuthViewModel @Inject constructor(
         val sessionId = state.checkoutSessionId ?: return
         val checkoutUrl = buildCheckoutWebUrl(
             sessionId = sessionId,
+            planType = state.selectedPlan,
             lockedEmail = state.lockedTrialEmail,
-            referralCode = state.appliedReferralCode,
-            upsellSelected = state.planInfo.upsellEnabled && (state.quote.hasDiscount || state.upsellSelected)
+            referralCode = if (state.selectedPlan.supportsReferralDiscount) state.appliedReferralCode else null,
+            upsellSelected = state.planInfo.upsellEnabled && (
+                (state.selectedPlan.supportsReferralDiscount && state.quote.hasDiscount) || state.upsellSelected
+            )
         )
         if (checkoutUrl == state.checkoutUrl) return
         _uiState.update {
@@ -471,9 +707,12 @@ class CineTvAuthViewModel @Inject constructor(
         val sessionId = "chk_${UUID.randomUUID()}"
         val checkoutUrl = buildCheckoutWebUrl(
             sessionId = sessionId,
+            planType = state.selectedPlan,
             lockedEmail = state.lockedTrialEmail,
-            referralCode = state.appliedReferralCode,
-            upsellSelected = state.planInfo.upsellEnabled && (state.quote.hasDiscount || state.upsellSelected)
+            referralCode = if (state.selectedPlan.supportsReferralDiscount) state.appliedReferralCode else null,
+            upsellSelected = state.planInfo.upsellEnabled && (
+                (state.selectedPlan.supportsReferralDiscount && state.quote.hasDiscount) || state.upsellSelected
+            )
         )
         _uiState.update {
             it.copy(
@@ -503,12 +742,13 @@ class CineTvAuthViewModel @Inject constructor(
         refreshQuote()
     }
 
-    fun openInlinePixMode() {
+    fun openInlinePixMode(resetQuizToStart: Boolean = true) {
         stopAllPolling()
         authManager.clearCineAuthError()
         _uiState.update {
             it.copy(
                 mode = CineTvAuthMode.INLINE_PIX,
+                quizStep = if (resetQuizToStart) CinePaymentQuizStep.CHOOSE_PLAN else it.quizStep,
                 inlinePixPayment = null,
                 inlinePixQrBitmap = null,
                 error = null,
@@ -539,7 +779,12 @@ class CineTvAuthViewModel @Inject constructor(
             return
         }
 
-        val cleanReferral = state.appliedReferralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val allowsReferral = state.selectedPlan.supportsReferralDiscount
+        val cleanReferral = if (allowsReferral) {
+            state.appliedReferralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         val sendUpsellSelected = state.planInfo.upsellEnabled && (cleanReferral != null || state.upsellSelected)
 
         stopAllPolling()
@@ -553,7 +798,9 @@ class CineTvAuthViewModel @Inject constructor(
                 sessionId = sessionId,
                 lockedTrialEmail = lockedEmail,
                 referralCode = cleanReferral,
-                upsellSelected = sendUpsellSelected
+                upsellSelected = sendUpsellSelected,
+                planId = state.selectedPlan.id,
+                planDurationMonths = state.selectedPlan.durationMonths
             )
             result.fold(
                 onSuccess = { payment ->
@@ -564,6 +811,7 @@ class CineTvAuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
+                            quizStep = CinePaymentQuizStep.PIX_QR,
                             inlinePixPayment = payment,
                             inlinePixQrBitmap = qrBitmap,
                             infoBanner = "Escaneie o QR Code PIX no app do seu banco para pagar $amountText. A liberação é automática!"
@@ -756,22 +1004,29 @@ class CineTvAuthViewModel @Inject constructor(
         val cleanEmail = approvedEmail.trim().lowercase()
         val nextSignUpMode = !hasAccount
         authManager.clearCineAuthError()
-        _uiState.update {
-            it.copy(
-                mode = CineTvAuthMode.AUTH_FORM,
+        _uiState.update { s ->
+            val paidAmount = s.inlinePixPayment?.amount ?: s.quote.totalAmount
+            val usedReferral = s.selectedPlan.supportsReferralDiscount &&
+                (s.quote.hasDiscount || !s.appliedReferralCode.isNullOrBlank())
+            val hadUpsell = s.inlinePixPayment?.upsellSelected == true ||
+                s.inlinePixPayment?.upsellIncludedFree == true ||
+                s.quote.upsellSelected ||
+                s.quote.upsellIncludedFree
+            s.copy(
+                mode = CineTvAuthMode.PAYMENT_CONFIRMED_ANIM,
                 verifiedPaidEmail = cleanEmail,
                 confirmedPaidEmail = cleanEmail,
                 confirmedPaidHasAccount = hasAccount,
-                confirmedPaymentId = paymentId ?: it.confirmedPaymentId,
+                confirmedPaymentId = paymentId ?: s.confirmedPaymentId,
+                confirmedPlanType = s.selectedPlan,
+                confirmedAmountPaid = paidAmount,
+                confirmedHadReferralDiscount = usedReferral,
+                confirmedHadUpsell = hadUpsell,
                 isSignUp = nextSignUpMode,
                 isTrialFlow = false,
                 isCheckingPayment = false,
                 error = null,
-                infoBanner = if (nextSignUpMode) {
-                    "✓ PIX aprovado! Crie uma senha para sua Conta Principal ($cleanEmail)."
-                } else {
-                    "✓ PIX aprovado para $cleanEmail! Entre com sua senha cadastrada."
-                }
+                infoBanner = null
             )
         }
         persistPaymentState()

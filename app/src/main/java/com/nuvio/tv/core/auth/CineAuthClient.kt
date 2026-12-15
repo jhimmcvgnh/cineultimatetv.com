@@ -23,6 +23,29 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+enum class CineCheckoutPlanType(
+    val id: String,
+    val displayName: String,
+    val defaultAmount: Double,
+    val durationMonths: Int?,
+    val supportsReferralDiscount: Boolean
+) {
+    SUBSCRIPTION_2M(
+        id = "plano_assinatura_2m",
+        displayName = "Assinatura 2 Meses",
+        defaultAmount = 29.99,
+        durationMonths = 2,
+        supportsReferralDiscount = false
+    ),
+    LIFETIME(
+        id = "plano_unico_100",
+        displayName = "Plano Vitalício",
+        defaultAmount = 100.0,
+        durationMonths = null,
+        supportsReferralDiscount = true
+    )
+}
+
 data class CineUpsellInfo(
     val enabled: Boolean = false,
     val id: String = "pack_vip_extra",
@@ -853,14 +876,23 @@ class CineAuthClient @Inject constructor(
         sessionId: String? = null,
         lockedTrialEmail: String? = null,
         referralCode: String? = null,
-        upsellSelected: Boolean = false
+        upsellSelected: Boolean = false,
+        planId: String = CineCheckoutPlanType.LIFETIME.id,
+        planDurationMonths: Int? = null
     ): Result<CinePixPaymentResult> = runCatching {
         val deviceId = CineAuthStorage.loadDeviceFingerprint()
-        val cleanReferral = referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        val isLifetimePlan = planId != CineCheckoutPlanType.SUBSCRIPTION_2M.id
+        val cleanReferral = if (isLifetimePlan) {
+            referralCode?.trim()?.uppercase()?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         val payload = buildJsonObject {
             put("name", name.trim())
             put("email", email.trim().lowercase())
             put("phone", phone.trim())
+            put("planId", planId)
+            planDurationMonths?.let { put("durationMonths", it) }
             sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
             lockedTrialEmail?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.let { put("lockedTrialEmail", it) }
             cleanReferral?.let { put("referralCode", it) }

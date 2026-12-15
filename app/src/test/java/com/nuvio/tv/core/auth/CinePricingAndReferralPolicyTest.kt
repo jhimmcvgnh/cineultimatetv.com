@@ -151,4 +151,20 @@ class CinePricingAndReferralPolicyTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `2-month subscription plan is 29_99 for 2 months and does not accept referral discount`() {
+        val sub = CineCheckoutPlanType.SUBSCRIPTION_2M
+        val lifetime = CineCheckoutPlanType.LIFETIME
+
+        assertEquals("plano_assinatura_2m", sub.id)
+        assertEquals(29.99, sub.defaultAmount, 0.001)
+        assertEquals(2, sub.durationMonths)
+        assertFalse(sub.supportsReferralDiscount)
+
+        assertEquals("plano_unico_100", lifetime.id)
+        assertEquals(100.0, lifetime.defaultAmount, 0.001)
+        assertNull(lifetime.durationMonths)
+        assertTrue(lifetime.supportsReferralDiscount)
+    }
 }
